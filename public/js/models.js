@@ -29,6 +29,30 @@ const ASSET_SIZE = {
   cart_tanga: { length: 3.2 },
 };
 
+const HD_CFG = new Map(); // base type -> { key, cfg }
+const HD_LOAD = new Map(); // base type -> Promise<boolean>
+let HD_DIMS = null;
+/** [cars] load the high-detail copy of a vehicle type (the player's own car); resolves true when it is ready */
+export function loadHd(type) {
+  const e = HD_CFG.get(type);
+  if (!e) return Promise.resolve(false);
+  if (GLB.has(e.key)) return Promise.resolve(true);
+  if (!HD_LOAD.has(type)) {
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    HD_LOAD.set(type, loader.loadAsync('/models/' + e.cfg.file).then((gltf) => {
+      const dim = HD_DIMS?.(type);
+      if (!dim?.l) return false;
+      GLB.set(e.key, Object.assign(prepare(gltf.scene, e.cfg, dim, null), { mirror: !!e.cfg.mirror }));
+      return true;
+    }).catch((err) => {
+      console.warn(`[models] high-detail ${type} failed:`, err?.message || err);
+      return false;
+    }));
+  }
+  return HD_LOAD.get(type);
+}
+export const hdKey = (type) => (HD_CFG.has(type) && GLB.has(HD_CFG.get(type).key) ? HD_CFG.get(type).key : null);
+
 export async function loadModels(dimsOf, onProgress) {
   let list;
   try {
@@ -38,7 +62,10 @@ export async function loadModels(dimsOf, onProgress) {
   } catch {
     return 0;
   }
-  const entries = Object.entries(list).filter(([k, v]) => !k.startsWith('_') && v);
+  // [cars] high-detail player copies ("hd": true, "of": base key) are loaded on demand (loadHd), not at boot
+  for (const [k, v] of Object.entries(list)) if (v && v.hd) HD_CFG.set(v.of || k.replace(/_hd$/, ''), { key: k, cfg: v });
+  HD_DIMS = dimsOf;
+  const entries = Object.entries(list).filter(([k, v]) => !k.startsWith('_') && v && !v.hd);
   if (!entries.length) return 0;
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   let done = 0;

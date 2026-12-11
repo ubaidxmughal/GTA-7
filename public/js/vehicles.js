@@ -5,7 +5,7 @@ import { attachPlates } from './plates.js'; // [plates]
 import * as THREE from 'three';
 import { GeoBuilder } from './geo.js';
 import { bend } from './bend.js';
-import { glbInstance, paintGlb, charGlb, glbAsset, animator, tintGlb } from './models.js';
+import { glbInstance, paintGlb, charGlb, glbAsset, animator, tintGlb, hdKey } from './models.js';
 import { buildCar, CAR_DEFS, AUTO_PBR, GLASS, BLACK, CHROME, PLATE, HEAD, TAIL, AMBER, TYRE, STEEL, RIM } from './cars.js';
 import { makeHorseView } from './horse.js'; // [horse]
 
@@ -307,7 +307,7 @@ export function charredMat(color) {
 }
 
 // root (position + yaw) → pivot (centre of mass; pitch/roll) → model (offset back to ground)
-export function makeVehicle(type, color) {
+export function makeVehicle(type, color, opts = {}) { // opts.hd: use the high-detail copy when loaded (the player's car)
   if (type === 'horse') return makeHorseView(color, makeShadow); // [horse]
   const g = getModel(type);
   const root = new THREE.Group();
@@ -319,7 +319,7 @@ export function makeVehicle(type, color) {
   root.add(pivot);
   pivot.add(model);
   const v = { type, root, pivot, model, w: g.w, l: g.l, h: g.h, beacons: g.beacons, body: null, detail: null, lights: null, glb: null };
-  const real = glbInstance(type);
+  const real = glbInstance((opts.hd && hdKey(type)) || type); // [cars]
   if (real) {
     // a real 3D model from public/models (same size & physics as the built-in one)
     if (real.mirror) { real.obj.scale.x *= -1; v.mirrored = true; } // [rhd] Pakistan is right-hand drive: mirror left-hand-drive imports (plates are attached outside, so their text stays readable)

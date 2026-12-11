@@ -18,7 +18,7 @@ export const OWN_COCKPIT = {
   corolla: { eye: [0.315, 1.16, 0.02], wheel: [0.315, 0.875, -0.535], r: 0.18, tilt: 0.42, cutR: 0.06, band: 0.11 }, // the rim sits ~8 cm behind the hub
   civic: { eye: [0.37, 1.2, 0.04], wheel: [0.37, 0.92, -0.53], r: 0.18, tilt: 0.42 },
   mehran: { eye: [0.31, 1.22, 0.06], wheel: [0.31, 0.98, -0.4], r: 0.19, tilt: 0.5 },
-  landcruiser: { eye: [0.42, 1.48, -0.02], wheel: [0.42, 1.14, -0.57], r: 0.19, tilt: 0.42 },
+  landcruiser: { eye: [0.42, 1.48, -0.02], wheel: [0.42, 1.14, -0.57], r: 0.19, tilt: 0.42, trim: 0x2a2b2e }, // untextured grey cabin -> LC200 charcoal trim
 };
 const _c = new THREE.Vector3(), _d = new THREE.Vector3(), _n = new THREE.Vector3(), _mi = new THREE.Matrix4();
 
@@ -410,7 +410,14 @@ export class Cockpit {
       const mats = Array.isArray(o.material) ? o.material : [o.material];
       let any = false;
       const out = mats.map((m) => {
-        if (!m || !m.transparent || m.opacity >= 0.9 || /lamp|light|lens|led|plate/i.test(m.name || '')) return m;
+        if (!m) return m;
+        // [cockpit3] untextured light-grey cabin surfaces (some models have no interior textures) get the trim colour
+        if (cfg.trim != null && !m.transparent && !m.map && !(m.metalness > 0.5) && !m.userData?.paint && m.color && m.color.getHSL({}).l > 0.45 && m.color.getHSL({}).s < 0.15) {
+          any = true;
+          if (!clear.has(m)) { const c2 = m.clone(); c2.color.setHex(cfg.trim); c2.roughness = Math.max(c2.roughness ?? 0.6, 0.6); clear.set(m, c2); }
+          return clear.get(m);
+        }
+        if (!m.transparent || m.opacity >= 0.9 || /lamp|light|lens|led|plate/i.test(m.name || '')) return m;
         any = true;
         if (!clear.has(m)) { const c2 = m.clone(); c2.opacity = Math.min(m.opacity, 0.14); clear.set(m, c2); }
         return clear.get(m);

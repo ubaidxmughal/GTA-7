@@ -42,7 +42,7 @@ export class Player {
     this.color = color;
     this.isBike = this.spec.kind === 'bike';
     this.isHorse = this.spec.kind === 'horse'; // [horse]
-    this.view = makeVehicle(this.spec.model, color);
+    this.view = makeVehicle(this.spec.model, color, { hd: true }); // [cars] high-detail copy of the player's own car
     applyLooks(this.view, this.key, tune, color);
     scene.add(this.view.root);
     this.hw = this.view.w / 2;

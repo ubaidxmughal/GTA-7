@@ -14,7 +14,7 @@ import { Player, createRiderPivot } from './player.js';
 import { HorseAudio, horseFpvCam } from './horse.js'; // [horse]
 import { Remotes } from './remote.js';
 import { makeVehicle, getModel } from './vehicles.js';
-import { loadModels } from './models.js';
+import { loadModels, loadHd, hdKey } from './models.js'; // [cars] + high-detail player cars
 import * as UI from './ui.js';
 import { initMenu } from './menu2.js'; // [menu2]
 import * as Tune from './tuning.js';
@@ -132,7 +132,8 @@ let preview = null;
 function makePreview() {
   removePreview();
   const spec = PLAYER_VEHICLES[profile.vehicle];
-  const v = makeVehicle(spec.model, profile.color);
+  const v = makeVehicle(spec.model, profile.color, { hd: true }); // [cars]
+  if (!hdKey(spec.model)) loadHd(spec.model).then((ok) => ok && S.attract && PLAYER_VEHICLES[profile.vehicle]?.model === spec.model && makePreview()); // swap in the detailed car when it arrives
   Tune.applyLooks(v, profile.vehicle, Tune.tuneOf(profile), profile.color);
   setPlate(v, profile.plate); // [plates]
   if (spec.kind === 'bike') createRiderPivot(v, spec.model === 'bike1000', profile.color);

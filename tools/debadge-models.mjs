@@ -90,6 +90,8 @@ await MeshoptDecoder.ready;
 await MeshoptEncoder.ready;
 const io = new NodeIO().setLogger(new Logger(Logger.Verbosity.ERROR)).registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
 
+// [cars] the high-detail player copies come from the same downloads: same marks, same fixes
+for (const k of ['corolla', 'landcruiser']) if (FIX[k]) FIX[k + '_hd'] = FIX[k];
 for (const key of keys.length ? keys : Object.keys(FIX)) {
   const fix = FIX[key];
   const file = path.join(dir, key + '.glb');

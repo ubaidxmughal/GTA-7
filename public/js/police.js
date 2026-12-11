@@ -2,6 +2,7 @@
 // shared deterministic traffic sim is concerned: police cars/roadblocks/helicopter are never part of the sim, other
 // players do not see them, and the wanted level is per client (S.wanted = { stars, seen }).
 import * as THREE from 'three';
+import { sanitizePlate } from './plateText.js'; // [police2]
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
@@ -22,6 +23,11 @@ export const setPoliceEnabled = (v) => {
 };
 
 const VMAX = [0, 46, 52, 57, 61, 65]; // chaser top speed (m/s) per star; a stock Corolla tops out at 58
+// [police2] fixed speed cameras (real km): on the left verge, clear of the radar posts, ramps and service areas;
+// a 'SPEED CAMERA' board stands 0.5 km before each. Over the limit + 10 = flash, e-challan offence and a patrol.
+export const SPEED_CAMS = [21, 57, 90, 138, 162, 198, 216, 260, 292, 316];
+// [police2] challan amounts (Rs) by how far over the limit (NH&MP-style tiers)
+const speedFine = (over) => (over > 40 ? 5000 : over > 20 ? 2500 : 1500);
 const NCARS = [0, 1, 2, 3, 4, 5];
 const ROLES = ['tail', 'flank', 'ram', 'block', 'tail'];
 const GRACE = 8; // seconds after GO without any police reaction
@@ -148,6 +154,36 @@ async function createPerson({ kind = 'police_officer', clip = 'stand_idle' } = {
   return root;
 }
 
+// [police2] blue motorway board: camera pictogram + 'SPEED CAMERA' + Urdu
+let _camBoard = null;
+function camBoardTex() {
+  if (_camBoard) return _camBoard;
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 372;
+  const g = c.getContext('2d');
+  g.fillStyle = '#0b4f96';
+  g.fillRect(0, 0, 512, 372);
+  g.strokeStyle = '#fff';
+  g.lineWidth = 10;
+  g.strokeRect(12, 12, 488, 348);
+  g.fillStyle = '#fff';
+  g.fillRect(186, 60, 140, 86); // camera body
+  g.beginPath(); g.arc(256, 103, 30, 0, Math.PI * 2); g.fillStyle = '#0b4f96'; g.fill();
+  g.beginPath(); g.arc(256, 103, 18, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill();
+  g.fillRect(206, 44, 40, 18);
+  g.fillStyle = '#fff';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = 'bold 54px system-ui, Arial, sans-serif';
+  g.fillText('SPEED CAMERA', 256, 214);
+  g.font = "normal 44px 'Noto Nastaliq Urdu', 'Geeza Pro', serif";
+  g.fillText('سپیڈ کیمرہ', 256, 296);
+  _camBoard = new THREE.CanvasTexture(c);
+  _camBoard.colorSpace = THREE.SRGBColorSpace;
+  return _camBoard;
+}
+
 // ------------------------------------------------------------------ police car (real Corolla GLB + original livery)
 function makeCar(opts = {}) {
   const v = makeVehicle('corolla', 0xf4f4f4);
@@ -228,6 +264,7 @@ export class Police {
     this.stat = { fines: 0, busts: 0, escapes: 0, maxStars: 0, list: [] };
     this.lastHit = -9;
     this.blinkT = 0;
+    this.pull = null; // [police2] the pull-over sequence in progress
   }
 
   // ---------------------------------------------------------------- DOM: wanted badges, busted card, lobby toggle
@@ -290,6 +327,61 @@ export class Police {
       if (km < route.from + 0.15 || km > route.to - 0.3) continue;
       this.addPost(kmToZ(km));
     }
+    this.cams = [];
+    for (const km of SPEED_CAMS) if (km > route.from + 1 && km < route.to - 0.5) this.addCam(kmToZ(km)); // [police2]
+  }
+
+  // [police2] a fixed speed camera on the left verge: galvanised pole, arm, camera housing with a flash lens,
+  // plus a blue 'SPEED CAMERA' warning board 0.5 km (50 game m) before it
+  addCam(z) {
+    const g = new THREE.Group();
+    const galv = M.galv || (M.galv = bend(new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.45, metalness: 0.6 }), null, 'pol_galv'));
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 5.6, 10), galv);
+    pole.position.set(-18.6, 2.8, z);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.1, 0.1), galv);
+    arm.position.set(-17.9, 5.5, z);
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 0.62), M.camBody || (M.camBody = bend(new THREE.MeshStandardMaterial({ color: 0xe8e8e2, roughness: 0.4 }), null, 'pol_cam')));
+    box.position.set(-17.2, 5.2, z - 0.1);
+    box.rotation.y = -0.12;
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.05, 0.3), M.black);
+    hood.position.set(-17.2, 5.39, z - 0.42);
+    const flashMat = bend(new THREE.MeshBasicMaterial({ color: 0x3a3a3a }), null, 'pol_flash');
+    const lens = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.2, 0.02), flashMat);
+    lens.position.set(-17.18, 5.2, z - 0.42);
+    g.add(pole, arm, box, hood, lens);
+    // warning board
+    const tex = camBoardTex();
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.6), bend(new THREE.MeshBasicMaterial({ map: tex }), null, 'pol_board'));
+    board.position.set(-19.2, 2.9, z + 50);
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.3, 0.1), galv);
+    post.position.set(-19.2, 1.15, z + 50.05);
+    g.add(board, post);
+    g.traverse((o) => (o.frustumCulled = false));
+    this.group.add(g);
+    this.cams.push({ z, g, flashMat, fired: false, flashT: 0, vis: true });
+  }
+
+  // [police2] passing a camera: over the limit + 10 km/h -> flash, offence, and the nearest patrol is sent
+  camCheck(dt, p, km) {
+    for (const c of this.cams || []) {
+      const dz = c.z - p.z;
+      const vis = dz < 900 && dz > -300;
+      if (c.vis !== vis) c.g.visible = c.vis = vis;
+      if (c.flashT > 0) {
+        c.flashT -= dt;
+        c.flashMat.color.setHex(c.flashT > 0 ? 0xffffff : 0x3a3a3a);
+      }
+      if (c.fired || dz < -2 || dz > 2.5 || p.crashed) continue;
+      c.fired = true;
+      const kmh = p.speed * 3.6, lim = this.speedLimit(km), over = kmh - lim;
+      if (over <= 10 || this.t < GRACE || this.pull) continue;
+      c.flashT = 0.18;
+      this.d.hud.doFlash('rgba(255,255,255,0.85)');
+      this.d.sound.camera?.();
+      this.d.hud.popup(`SPEED CAMERA: ${Math.round(kmh)} in ${lim}`, 'bad');
+      this.offence('speed', `Overspeeding ${Math.round(kmh)} km/h in a ${lim} zone (camera)`, `تیز رفتاری ${Math.round(kmh)}`, speedFine(over));
+      this.raise(over > 45 ? 2 : 1, `Camera at km ${Math.round(km)}: ${Math.round(kmh)} in a ${lim}. Nearest unit, stop that vehicle.`);
+    }
   }
 
   async ensureProps() {
@@ -311,6 +403,10 @@ export class Police {
     this.posts.length = 0;
     for (const b of this.blocks) this.group.remove(b.grp);
     this.blocks.length = 0;
+    for (const c of this.cams || []) this.group.remove(c.g); // [police2]
+    this.cams = [];
+    if (this.pull?.officer) this.group.remove(this.pull.officer);
+    this.pull = null;
     this.spikes.length = 0;
     if (this.heli) this.group.remove(this.heli.grp);
     this.heli = null;
@@ -589,6 +685,8 @@ export class Police {
     if (S.finished && this.stars) this.clear('finish');
     const camZ = d.camera.position.z;
     this.camZ = camZ;
+    this.camCheck(dt, p, km); // [police2]
+    if (this.pull) this.stepPull(dt, p); // [police2]
     // radar posts
     for (const post of this.posts) {
       const dz = post.z - p.z; // >0 : still ahead of the player (z decreases forward)
@@ -695,7 +793,7 @@ export class Police {
     if (over > 12 && !p.crashed && this.t > GRACE) {
       d.hud.popup(`RADAR: ${Math.round(kmh)} in ${lim}`, 'bad');
       d.hud.doFlash('rgba(255,255,255,0.7)');
-      this.offence('speed', `Overspeeding ${Math.round(kmh)} km/h in a ${lim} zone`, `تیز رفتاری ${Math.round(kmh)}`, 2500 + Math.max(0, over - 12) * 70);
+      this.offence('speed', `Overspeeding ${Math.round(kmh)} km/h in a ${lim} zone`, `تیز رفتاری ${Math.round(kmh)}`, speedFine(over));
       this.raise(over > 45 ? 2 : 1, `Radar post: ${Math.round(kmh)} km/h in a ${lim} zone. Unit, go go go!`);
       if (post.officer) post.officer.play('wave');
       // the post car pulls out and joins the chase
@@ -780,6 +878,7 @@ export class Police {
         tx = -15.4;
         break;
       case 'block-static':
+      case 'pull': // [police2] driven by stepPull
         return;
       case 'block': {
         const gap = p.z - c.z; // >0 when ahead of the player
@@ -829,7 +928,7 @@ export class Police {
 
   // AABB-ish contacts between the player and police cars / roadblock pieces / spike strips
   contacts(dt, p) {
-    if (p.crashed || (p.ghost || 0) > 0) return;
+    if (p.crashed || (p.ghost || 0) > 0 || this.pull) return; // [police2] no knocks during the pull-over
     const d = this.d;
     const all = [...this.cars];
     for (const b of this.blocks) for (const c of b.cars) all.push(c);
@@ -928,13 +1027,172 @@ export class Police {
       return;
     }
     this.crashBustT = -1;
+    if (this.pull) return;
+    // [police2] a chaser close behind (within ~45 m) and the player slowing below ~80 km/h: they pull you over
+    // (stop on the hard shoulder). Waiting until they were 16 m away let them rear-end a braking player.
     let near = false;
-    for (const c of this.cars) if (c.chase && c.role !== 'leave' && Math.abs(c.z - p.z) < 16 && Math.abs(c.x - p.x) < 9) near = true;
-    if (p.speed < 4 && near) {
+    for (const c of this.cars) if (c.chase && c.role !== 'leave' && c.z - p.z > -6 && c.z - p.z < 45) near = true;
+    if (near && p.speed < 22) {
       this.bustT += dt;
-      this.d.hud.warning(`BUSTED IN ${Math.max(1, Math.ceil(3 - this.bustT))}`, 0.4);
-      if (this.bustT > 3) this.busted('Stopped by police');
+      this.d.hud.warning('POLICE: PULL OVER ON THE LEFT', 0.4);
+      if (this.bustT > 0.8) this.startPull(p);
     } else this.bustT = Math.max(0, this.bustT - dt * 2);
+  }
+
+  // [police2] ---------------------------------------------------------------- pull-over sequence
+  // stop: the player's car is steered onto the hard shoulder and braked, the patrol car pulls in 9 m behind
+  // walk: the officer gets out at the driver's door and walks to the player's window (right-hand drive)
+  // write: he writes the e-challan (the card fills in line by line), hands it over; the fine is paid
+  // back: he walks back, the patrol leaves, control returns
+  startPull(p) {
+    let car = null, best = 1e9;
+    for (const c of this.cars) if (c.chase && c.role !== 'leave' && Math.abs(c.z - p.z) < best) (best = Math.abs(c.z - p.z)), (car = c);
+    if (!car) return this.busted('Stopped by police');
+    for (const c of this.cars) if (c !== car && c.chase) c.role = 'leave';
+    for (const b of this.blocks) b.done = true;
+    if (this.heli) this.heli.leave = true;
+    car.role = 'pull';
+    this.pull = { phase: 'stop', t: 0, car, officer: null, tx: -14.9 + p.hw * 0, how: 'Stopped by police', lines: 0 };
+    this.say('Sir, please stop on the left. Engine off, papers ready.', 'جناب، بائیں طرف گاڑی روکیں۔ کاغذات تیار رکھیں۔');
+    this.d.hud.popup('PULLED OVER', 'bad');
+    createPerson({ kind: 'police_officer', clip: 'walk' }).then((o) => {
+      if (!o || !this.pull) return;
+      o.visible = false;
+      this.pull.officer = o;
+      this.group.add(o);
+    });
+  }
+
+  stepPull(dt, p) {
+    const P = this.pull, c = P.car, o = P.officer;
+    P.t += dt;
+    const tx = -16.5 + p.hw + 0.35; // car's centre on the hard shoulder
+    // the player's car: steer to the shoulder and stop
+    if (P.phase === 'stop') {
+      const dx = tx - p.x;
+      this.holdInput = { throttle: p.speed < 3 && Math.abs(dx) > 0.6 ? 0.35 : 0, brake: p.speed > 3 || Math.abs(dx) < 0.6 ? 1 : 0, steer: clamp(dx * 0.8, -1, 1), nitro: false, horn: false };
+      if ((p.speed < 0.3 && Math.abs(dx) < 0.7) || P.t > 9) {
+        P.phase = 'walk';
+        P.t = 0;
+        P.stopZ = p.z;
+      }
+    } else this.holdInput = { throttle: 0, brake: 1, steer: 0, nitro: false, horn: false };
+    // the patrol car: glide in behind, lights on
+    const cz = (P.stopZ ?? p.z) + p.hl + c.hl + 2.4, cx = tx;
+    c.speed = P.phase === 'stop' ? Math.max(0, p.speed) : 0;
+    c.z += (cz - c.z) * Math.min(1, dt * (P.phase === 'stop' ? 1.6 : 3));
+    c.x += (cx - c.x) * Math.min(1, dt * 1.8);
+    c.yaw *= Math.exp(-dt * 3);
+    c.root.position.set(c.x, 0, c.z);
+    c.root.rotation.y = c.yaw;
+    c.on = true;
+    if (!o) return;
+    const door = new THREE.Vector3(c.x + c.hw + 0.45, 0, c.z - 0.3); // patrol Corolla is right-hand drive
+    const win = new THREE.Vector3(p.x + p.hw + 0.6, 0, p.z - 0.15); // the player's driver window
+    const walkTo = (to, speed) => {
+      const d = to.clone().sub(o.position);
+      d.y = 0;
+      const len = d.length();
+      if (len < 0.05) return true;
+      const step = Math.min(len, speed * dt);
+      o.position.addScaledVector(d.normalize(), step);
+      o.rotation.y = Math.atan2(d.x, d.z);
+      return len - step < 0.05;
+    };
+    o.update(dt);
+    if (P.phase === 'walk') {
+      if (!o.visible) {
+        o.position.copy(door);
+        o.visible = true;
+        o.play('walk');
+      }
+      if (walkTo(win, 1.35)) {
+        P.phase = 'write';
+        P.t = 0;
+        o.play('stand_idle');
+        o.rotation.y = -Math.PI / 2; // facing the driver's window (-x)
+        this.say('Assalam-o-Alaikum. Licence please. You were going quite fast, sir.', 'السلام علیکم۔ لائسنس دکھائیں۔ آپ کافی تیز جا رہے تھے۔');
+        this.showChallan(true);
+      }
+    } else if (P.phase === 'write') {
+      // writing: one line of the challan appears every 0.8 s
+      const lines = Math.floor(P.t / 0.8);
+      if (lines !== P.lines) {
+        P.lines = lines;
+        this.showChallan(false, lines);
+      }
+      if (P.t > 0.8 * (P.offs.length + 3)) {
+        P.phase = 'back';
+        P.t = 0;
+        o.play('walk');
+        this.finishChallan();
+      }
+    } else if (P.phase === 'back') {
+      if (walkTo(door, 1.4) || P.t > 8) {
+        this.group.remove(o);
+        this.pull = null;
+        this.holdInput = null;
+        this.holdUntil = this.t + 4;
+        c.role = 'leave';
+        $('busted')?.classList.add('hidden');
+        this.d.UI.toast('Drive safe. Allah hafiz!', '');
+      }
+    }
+  }
+
+  // [police2] the e-challan card: filled in line by line while the officer writes
+  showChallan(first, lines = 0) {
+    const P = this.pull, d = this.d, S = this.S;
+    if (first) {
+      const stars = this.stars;
+      const offs = this.offences.length ? [...this.offences] : [{ key: 'gen', en: 'Reckless driving', ur: 'لاپرواہ ڈرائیونگ', rs: 3000 }];
+      if (stars > 1) offs.push({ key: 'lvl', en: 'Failing to stop for police', ur: 'پولیس کے اشارے پر نہ رکنا', rs: (stars - 1) * 1500 });
+      P.offs = offs;
+      P.total = Math.round(offs.reduce((s2, o) => s2 + o.rs, 0) / 50) * 50;
+      P.no = 'M2-' + String(Math.floor(100000 + Math.random() * 899999));
+      P.plate = sanitizePlate(d.profile?.plate).t; // the player's own number plate
+    }
+    const el = $('busted');
+    const row = (i, html) => (i < lines ? html : '');
+    el.innerHTML = `<div class="card challan"><div class="band"><b>NATIONAL HIGHWAYS &amp; MOTORWAY POLICE</b><span class="ur">نیشنل ہائی ویز اینڈ موٹروے پولیس</span></div>
+      <h2>E-CHALLAN <span class="ur">چالان</span></h2><div class="sub">No. ${P.no} · M-2 · km ${Math.round(zToKm(S.player?.z || 0))}</div>
+      <ul>${row(0, `<li><span>Vehicle <i class="ur">گاڑی</i></span><b>${P.plate}</b></li>`)}${P.offs.map((o, i) => row(i + 1, `<li><span>${o.en} <i class="ur">${o.ur}</i></span><b>${fmtRs(o.rs)}</b></li>`)).join('')}</ul>
+      ${lines > P.offs.length ? `<div class="tot"><span>FINE</span><b>${fmtRs(P.total)}</b></div>` : '<div class="sub writing">✍ writing…</div>'}</div>`;
+    el.classList.add('challanMode');
+    el.classList.remove('hidden');
+  }
+
+  finishChallan() {
+    const P = this.pull, d = this.d, S = this.S;
+    const paid = d.payFine(P.total);
+    this.stat.busts++;
+    this.stat.fines += paid;
+    this.stat.maxStars = Math.max(this.stat.maxStars, this.maxStars);
+    this.stat.list.push({ no: P.no, total: paid, stars: this.stars, how: P.how });
+    const card = $('busted').querySelector('.card');
+    if (card) card.insertAdjacentHTML('beforeend', `<div class="sub">${paid < P.total ? 'Wallet ran dry, the rest was waived. ' : ''}Paid from your wallet.</div><div class="stamp">PAID</div>`);
+    d.UI.toast(`Challan ${P.no}: ${fmtRs(paid)} paid`, 'bad');
+    this.stars = 0;
+    S.wanted.stars = 0;
+    S.wanted.seen = false;
+    this.offences.length = 0;
+    this.unseenT = this.chaseT = this.heatT = this.bustT = 0;
+    this.maxStars = 0;
+  }
+
+  // [police2] cinematic camera during the pull-over (main.js updateCamera); false = normal camera
+  cineCam(camera, p) {
+    const P = this.pull;
+    if (!P || P.phase === 'stop' || !p) return false;
+    const o = P.officer;
+    if (P.phase === 'write' && o) { // over the officer's shoulder into the driver's window
+      camera.position.set(p.x + p.hw + 2.3, 1.85, p.z + 1.9);
+      camera.lookAt(p.x + 0.2, 1.05, p.z - 0.5);
+    } else { // from the front-right: the officer walking between the two cars
+      camera.position.set(p.x + 5.2, 1.6, p.z - 4.5);
+      camera.lookAt(o ? o.position.x * 0.6 + p.x * 0.4 : p.x, 1.1, o ? o.position.z * 0.6 + p.z * 0.4 : p.z + 4);
+    }
+    return true;
   }
 
   busted(how) {
@@ -954,6 +1212,7 @@ export class Police {
     this.restoreTyres();
     this.cardT = 4.4;
     const el = $('busted');
+    el.classList.remove('challanMode');
     el.innerHTML = `<div class="card"><div class="band"><b>MOTORWAY POLICE</b><span class="ur">موٹروے پولیس</span></div>
       <h2>BUSTED <span class="ur">گرفتار</span></h2><div class="sub">${how} · E-Challan ${no}</div>
       <ul>${offs.map((o) => `<li><span>${o.en} <i class="ur">${o.ur}</i></span><b>${fmtRs(o.rs)}</b></li>`).join('')}</ul>

@@ -98,7 +98,7 @@ const rest = new Rest(scene, world, { S, profile, save: () => UI.saveProfile(pro
 
 // [police] Motorway Police (client-local wanted level; see police.js)
 const police = new Police({
-  scene, glow, effects, sound, hud, UI, traffic, S, camera,
+  scene, glow, effects, sound, hud, UI, traffic, S, camera, profile, // [police2] profile: plate on the challan
   crash: (o, impact, side) => {
     const p = S.player;
     if (!p || p.crashed) return;
@@ -1041,6 +1041,7 @@ function updateCamera(rdt, snap) {
     camera.lookAt(-8, 1, S.startZ - 50);
   }
   if (rest.open && p && !p.crashed && !S.spec && rest.pitCam(camera, p)) fov = 50; // [rest] pit-stop camera
+  if (p && !S.spec && police.cineCam(camera, p)) fov = 52; // [police2] pull-over cinematic
   const sh = effects.shake;
   if (sh > 0.01) {
     camera.position.x += rnd(sh * 0.3);

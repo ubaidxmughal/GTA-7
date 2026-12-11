@@ -38,3 +38,10 @@
 .res-police .row { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
 .res-police .tot { border-top: 1px solid rgba(255, 255, 255, 0.2); margin-top: 4px; padding-top: 4px; font-weight: 800; }
 @media (max-height: 520px) { #wanted { padding: 3px 7px; min-width: 0; } #wanted svg { width: 13px; height: 16px; } #wanted small { font-size: 8px; } #busted h2 { font-size: 24px; } #busted li { padding: 2px 0; font-size: 11px; } #busted .card { width: min(560px, 80vw); } }
+/* [police2] e-challan written during the pull-over: the scene stays visible, the card sits bottom-left */
+#busted.challanMode { background: none; justify-content: flex-start; align-items: flex-end; padding: 0 0 96px 24px; }
+#busted .card.challan { animation: none; width: min(380px, 88vw); }
+#busted .card.challan li { animation: chLine 0.35s ease-out; }
+#busted .card.challan .writing { font-style: italic; opacity: 0.7; }
+@keyframes chLine { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
+@media (max-width: 640px) { #busted.challanMode { padding: 0 0 150px 12px; } }

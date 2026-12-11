@@ -13,7 +13,7 @@ const el = (tag, cls, text) => {
 };
 
 export function screen(name) {
-  for (const id of ['menu', 'lobby', 'results', 'pause', 'tune']) $(id).classList.toggle('hidden', id !== name);
+  for (const id of ['menu', 'lobby', 'results', 'pause', 'tune', 'showroom']) $(id).classList.toggle('hidden', id !== name); // [menu2] + showroom
 }
 
 export function toast(text, kind = '') {

@@ -56,39 +56,71 @@
     <button id="btn-full" type="button" title="Fullscreen (F)">FULL</button>
   </div>
 
-  <!-- ============================== MENU -->
-  <div id="menu" class="screen">
-    <div class="panel">
-      <header class="brand">
+  <!-- ============================== MENU (game-style: big nav over the live motorway) -->
+  <div id="menu" class="screen gm">
+    <div class="gm-left">
+      <header class="brand gm-brand">
         <div class="logo"><span class="m2">M-2</span><span class="word">MOTORWAY RUSH</span></div>
         <div class="ur">موٹروے ریس</div>
-        <p class="tagline">Lahore → Islamabad · 337 km of Pakistani traffic · up to 8 players</p>
+        <p class="tagline">Lahore → Islamabad · 337 km of the real M-2</p>
       </header>
-      <div id="garage-menu"></div>
-      <div class="actions">
-        <button id="btn-create" class="primary" type="button">Create Room</button>
-        <div class="joinrow">
-          <input id="join-code" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false" />
-          <button id="btn-join" type="button">Join</button>
+      <nav class="gm-nav">
+        <button id="btn-solo" class="gm-item primary" type="button"><span>Solo Ride</span><small class="ur">اکیلے سفر</small></button>
+        <button id="gm-mp" class="gm-item" type="button"><span>Multiplayer</span><small class="ur">دوستوں کے ساتھ</small></button>
+        <div id="gm-mp-panel" class="gm-sub hidden">
+          <button id="btn-create" class="primary" type="button">Create Room</button>
+          <div class="joinrow">
+            <input id="join-code" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false" />
+            <button id="btn-join" type="button">Join</button>
+          </div>
+          <input id="join-host" class="hostfield" placeholder="Friend's address, e.g. 192.168.1.20:3000 (only for another computer)" autocomplete="off" spellcheck="false" />
         </div>
-        <input id="join-host" class="hostfield" placeholder="Friend's address, e.g. 192.168.1.20:3000 (only for another computer)" autocomplete="off" spellcheck="false" /> <!-- [integrate] -->
-        <button id="btn-solo" type="button">Solo Ride</button>
-      </div>
+        <button id="gm-show" class="gm-item" type="button"><span>Showroom</span><small class="ur">شو روم</small></button>
+        <button id="gm-tune" class="gm-item" type="button"><span>Tune Garage</span><small class="ur">ٹیوننگ گیراج</small></button>
+        <button id="gm-help" class="gm-item" type="button"><span>How to Play</span><small class="ur">کیسے کھیلیں</small></button>
+      </nav>
       <p id="menu-status"></p>
-      <div class="volrow"><span>Volume</span><input type="range" class="vol-slider" min="0" max="100" step="1" aria-label="Master volume" /><span class="vol-val"></span><button type="button" class="vol-mute ghost">Mute</button></div> <!-- [audio] -->
-      <details class="help">
-        <summary>How to play</summary>
-        <ul>
-          <li><kbd>↑</kbd>/<kbd>W</kbd> accelerate · <kbd>↓</kbd>/<kbd>S</kbd>/<kbd>Space</kbd> brake · <kbd>←</kbd><kbd>→</kbd> steer</li>
-          <li><kbd>Shift</kbd> nitro · <kbd>H</kbd> horn · <kbd>C</kbd> camera · <kbd>R</kbd> reset if stuck · <kbd>Esc</kbd> menu</li>
-          <li>Pass cars within a metre at speed for <b>close calls</b> — they score points and refill nitro.</li>
-          <li>Traffic is real: cars keep distance, brake, signal and change lanes. Trucks keep left. Watch for donkey carts on the shoulder and stray dogs crossing.</li>
-          <li>Hit something too hard and you crash. The wreck stays on the road for everyone in the race.</li>
-          <li>On the long routes watch the <b>fuel</b> gauge: steer into a service area, stop in a green bay at a pump. Speeding past the Motorway Police earns a wanted level: lose them or pay the challan.</li> <!-- [integrate] -->
-          <li class="credits">Road data © OpenStreetMap contributors (ODbL). 3D models (CC BY) and recorded sounds (CC0): <a href="models/CREDITS.md" target="_blank" rel="noopener">model credits</a> · <a href="assets/CREDITS.md" target="_blank" rel="noopener">sound, sky and texture credits</a>.</li> <!-- [integrate] -->
-        </ul>
-      </details>
+      <div class="volrow"><span>Volume</span><input type="range" class="vol-slider" min="0" max="100" step="1" aria-label="Master volume" /><span class="vol-val"></span><button type="button" class="vol-mute ghost">Mute</button></div>
     </div>
+    <div id="gm-ride" class="gm-ride">
+      <small>YOUR RIDE</small>
+      <b id="gm-ride-name">Corolla</b>
+      <span id="gm-ride-meta"></span>
+      <span class="gm-wallet">Wallet <b id="gm-wallet">Rs 0</b></span>
+    </div>
+    <div id="gm-helpbox" class="panel gm-help hidden">
+      <h3>How to play</h3>
+      <ul>
+        <li><kbd>↑</kbd>/<kbd>W</kbd> accelerate · <kbd>↓</kbd>/<kbd>S</kbd>/<kbd>Space</kbd> brake (stopped: reverse) · <kbd>←</kbd><kbd>→</kbd> steer</li>
+        <li><kbd>Shift</kbd> nitro · <kbd>H</kbd> horn · <kbd>C</kbd> camera · <kbd>R</kbd> reset if stuck · <kbd>Esc</kbd> menu</li>
+        <li>Pass cars within a metre at speed for <b>close calls</b>: they score points and refill nitro.</li>
+        <li>Service areas: follow the blue boards, take the slip road and drive round freely. Stop in a green bay at a pump to refuel.</li>
+        <li>Speed cameras and radar posts flash you over the limit (Salt Range: 80 cars, 40 trucks). Get caught and you are pulled over for a challan.</li>
+        <li class="credits">Road data © OpenStreetMap contributors (ODbL), elevation NASA SRTM. 3D models (CC BY) and sounds (CC0): <a href="models/CREDITS.md" target="_blank" rel="noopener">model credits</a> · <a href="assets/CREDITS.md" target="_blank" rel="noopener">sound, sky and texture credits</a>.</li>
+      </ul>
+      <button id="gm-help-close" class="primary" type="button">Close</button>
+    </div>
+    <div id="garage-menu" class="hidden"></div>
+  </div>
+
+  <!-- ============================== SHOWROOM (one ride at a time, the camera orbits it) -->
+  <div id="showroom" class="screen hidden">
+    <div class="sr-top">
+      <button id="sr-back" class="ghost" type="button">‹ Back</button>
+      <div class="sr-title"><small>SHOWROOM</small><span class="ur">شو روم</span></div>
+    </div>
+    <div class="sr-main">
+      <button id="sr-prev" class="sr-arrow" type="button" aria-label="Previous ride">‹</button>
+      <div class="sr-card panel">
+        <div class="sr-kind" id="sr-kind">CAR</div>
+        <div class="sr-name" id="sr-name">Corolla</div>
+        <p class="sr-blurb" id="sr-blurb"></p>
+        <div id="sr-dots" class="sr-dots"></div>
+        <div id="garage-show"></div>
+      </div>
+      <button id="sr-next" class="sr-arrow" type="button" aria-label="Next ride">›</button>
+    </div>
+    <div class="sr-bottom"><button id="sr-select" class="primary big" type="button">Select ride</button></div>
   </div>
 
   <!-- ============================== LOBBY -->
@@ -108,10 +140,17 @@
           <ul id="players"></ul>
         </section>
         <section>
-          <h3>Race</h3>
-          <label>Route <select id="set-route" data-key="route"></select></label>
-          <label>Time &amp; weather <select id="set-weather" data-key="weather"></select></label>
-          <label>Traffic <select id="set-traffic" data-key="traffic"></select></label>
+          <h3>Route <span class="ur">راستہ</span></h3>
+          <div id="route-cards" class="route-cards"></div>
+          <h3>Time &amp; weather <span class="ur">موسم</span></h3>
+          <div id="weather-tiles" class="tiles"></div>
+          <h3>Traffic <span class="ur">ٹریفک</span></h3>
+          <div id="traffic-seg" class="seg"></div>
+          <div class="sel-hidden"> <!-- the real settings controls (renderLobby / net sync); the cards above drive them -->
+            <label>Route <select id="set-route" data-key="route"></select></label>
+            <label>Time &amp; weather <select id="set-weather" data-key="weather"></select></label>
+            <label>Traffic <select id="set-traffic" data-key="traffic"></select></label>
+          </div>
           <p id="host-note"></p>
           <button id="btn-start" class="primary big" type="button">Start Race</button>
         </section>

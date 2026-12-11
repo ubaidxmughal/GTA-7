@@ -16,6 +16,7 @@ import { Remotes } from './remote.js';
 import { makeVehicle, getModel } from './vehicles.js';
 import { loadModels } from './models.js';
 import * as UI from './ui.js';
+import { initMenu } from './menu2.js'; // [menu2]
 import * as Tune from './tuning.js';
 import { Cockpit, nextCamMode, CAM_COCKPIT } from './cockpit.js'; // [cockpit]
 import { setPlate } from './plates.js'; // [plates]
@@ -170,7 +171,7 @@ function updateAttract(dt) {
 
 function attractCam(t) {
   const pz = kmToZ(PREVIEW.km);
-  if (S.ui === 'tune') return tuneCam((performance.now() - (S.tuneT0 || 0)) / 1000, pz);
+  if (S.ui === 'tune' || S.ui === 'showroom') return tuneCam((performance.now() - (S.tuneT0 || 0)) / 1000, pz); // [menu2] showroom orbits the ride too
   // stand on the hard shoulder in front of the car; traffic streams past on the right
   const a = Math.sin(t * 0.1) * 0.5;
   const R = 8.6;
@@ -229,6 +230,8 @@ garage.onShop = (open) => {
 };
 S.plate = profile.plate?.t; // [plates] player plate text
 UI.fillSettings((key, value) => net.send({ t: 'settings', [key]: value }));
+// [menu2] game-style main menu, showroom and lobby cards
+const menu = initMenu({ garage, profile, S, screen: UI.screen, showMenu: () => showMenu(), showLobby: () => showLobby() });
 
 function setStatus(text) {
   $('menu-status').textContent = text;
@@ -238,6 +241,7 @@ function showMenu() {
   UI.screen('menu');
   garage.mount('garage-menu');
   garage.locked = false;
+  menu?.refreshRide(); // [menu2]
 }
 function showLobby() {
   S.ui = 'lobby';
@@ -245,6 +249,7 @@ function showLobby() {
   garage.mount('garage-lobby');
   garage.locked = false;
   if (S.lobby) UI.renderLobby(S.lobby, S.myId);
+  menu?.syncLobby(); // [menu2]
   if (!S.attract) startAttract();
   else if (S.lobby) setWeather(S.lobby.settings.weather);
 }
@@ -365,6 +370,7 @@ net.on('lobby', (m) => {
   if (S.race) remotes.sync(m.players, S.race.participants, S.myId);
   else if (S.attract && m.settings.weather !== S.weather) setWeather(m.settings.weather);
   UI.renderLobby(S.lobby, S.myId);
+  menu?.syncLobby(); // [menu2]
 });
 net.on('race', (m) => beginRace(m.race, [], false));
 net.on('snap', (m) => {

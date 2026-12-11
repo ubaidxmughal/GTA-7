@@ -82,7 +82,7 @@ const server = http.createServer((req, res) => {
 
 // ---------------------------------------------------------------- multiplayer
 const VEHICLES = new Set(['cd70', 'superbike', 'mehran', 'corolla', 'civic', 'landcruiser', 'horse']); // [horse]
-const ROUTES = new Set(['sprint', 'half', 'salt', 'full']);
+const ROUTES = new Set(['sprint', 'half', 'salt', 'rest', 'full']);
 const WEATHERS = new Set(['day', 'sunset', 'night', 'fog']);
 const DENSITY = new Set(['light', 'normal', 'heavy']);
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/;

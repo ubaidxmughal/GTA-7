@@ -103,6 +103,7 @@ export const ROUTES = {
   sprint: { name: 'Sprint: Lahore → Sheikhupura', from: 0.4, to: placeKm('Sheikhupura'), mins: '~1.5 min' },
   half: { name: 'Lahore → Bhera', from: 0.4, to: placeKm('Bhera'), mins: '~6 min' },
   salt: { name: 'Salt Range: Lilla → Balkasar', from: placeKm('Lilla') + 1, to: placeKm('Balkasar'), mins: '~2 min' },
+  rest: { name: 'Service Area: Sukheki park & food court', from: 78.4, to: placeKm('Bhera'), mins: '~4 min' },
   full: { name: 'Full M-2: Lahore → Islamabad', from: 0.4, to: ROUTE_KM - 0.4, mins: '~11 min' },
 };
 

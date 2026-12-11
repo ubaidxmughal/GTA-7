@@ -26,6 +26,7 @@ export function createRiderPivot(view, sport, color) {
   const rider = new BikeRider(pivot, sport ? 'bike1000' : 'bike70', (view.type?.length || 0) * 97 + 13, color);
   rider.setBox(model);
   view.rider = rider;
+  pivot.userData.rider = rider;
   view.tick = (dt, speed, st) => {
     const steer = st && st.vx != null ? clamp(st.vx / 5, -1, 1) : clamp(-(st?.lean || 0) * 2, -1, 1);
     rider.update(dt, steer, speed || 0);

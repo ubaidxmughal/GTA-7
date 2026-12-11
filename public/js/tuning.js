@@ -120,8 +120,13 @@ function normTune(t, vk) {
   return o;
 }
 
+// [dev] unlimited money for modifications (for now): the wallet is topped up and upgrades cost nothing.
+// Set to false to bring prices back.
+export const UNLIMITED_MONEY = true;
+
 // Adds money + per-vehicle tune to a profile (old profiles get the starting balance).
 export function initProfile(p) {
+  if (UNLIMITED_MONEY) p.money = 99999999;
   if (!Number.isFinite(p.money) || p.money < 0) p.money = START_MONEY;
   p.money = Math.min(Math.round(p.money), 999999999);
   const src = p.tune && typeof p.tune === 'object' ? p.tune : {};
@@ -154,8 +159,8 @@ export function buyPerf(p, vk, key) {
   const next = (t[key] | 0) + 1;
   if (next > PERF_BY[key].price.length) return { ok: false, why: 'max' };
   const cost = perfPrice(vk, key, next);
-  if (p.money < cost) return { ok: false, why: 'money', cost };
-  p.money -= cost;
+  if (!UNLIMITED_MONEY && p.money < cost) return { ok: false, why: 'money', cost };
+  if (!UNLIMITED_MONEY) p.money -= cost;
   t[key] = next;
   return { ok: true, cost, level: next };
 }
@@ -168,8 +173,8 @@ export function pickLook(p, vk, key, id) {
     return { ok: true, cost: 0 };
   }
   const cost = lookPrice(vk, key, id);
-  if (p.money < cost) return { ok: false, why: 'money', cost };
-  p.money -= cost;
+  if (!UNLIMITED_MONEY && p.money < cost) return { ok: false, why: 'money', cost };
+  if (!UNLIMITED_MONEY) p.money -= cost;
   t.own.push(key + id);
   t[key] = id;
   return { ok: true, cost };

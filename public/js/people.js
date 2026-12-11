@@ -311,10 +311,10 @@ export function unseatVehicle(view) {
 // [people] headroom: a seated person's head top sits ~SEATED_TOP * scale above their origin. Cast a ray down through
 // the seat to find the roof (cached per car type + seat) and lower / shrink the occupant so the head stays under it.
 // Fixes heads poking through roofs (e.g. the player's Corolla: hip 0.64 m, roof 1.33 m inside).
-const SEATED_TOP = 1.3, HEAD_GAP = 0.07, _ray = new THREE.Raycaster(), _rv = new THREE.Vector3(), _down = new THREE.Vector3(0, -1, 0);
+const SEATED_TOP = 1.36, HEAD_GAP = 0.1, _ray = new THREE.Raycaster(), _rv = new THREE.Vector3(), _down = new THREE.Vector3(0, -1, 0);
 const roofCache = new Map();
 function roofAbove(view, parent, x, z, minY, people) {
-  const key = (view.type || view.glbKey || '?') + ':' + x.toFixed(2) + ':' + z.toFixed(2);
+  const key = (view.type || view.glbKey || '?') + (view.glb ? ':glb' : '') + ':' + (parent.uuid.slice(0, 0)) + (view.glb?.obj?.name || '') + ':' + x.toFixed(2) + ':' + z.toFixed(2);
   if (roofCache.has(key)) return roofCache.get(key);
   parent.updateMatrixWorld(true);
   const meshes = [];
@@ -340,8 +340,8 @@ function fitHeadroom(view, s, o, p) {
   const room = roof - HEAD_GAP;
   let y = o.y, sc = o.s || 1;
   if (y + SEATED_TOP * sc <= room) return;
-  y = Math.max(o.y - 0.12, room - SEATED_TOP * sc); // sink into the cushion a little first (at most 12 cm)
-  if (y + SEATED_TOP * sc > room) sc = Math.max(0.82, (room - y) / SEATED_TOP); // then a smaller person
+  y = Math.max(o.y - 0.14, room - SEATED_TOP * sc); // sink into the cushion a little first (at most 12 cm)
+  if (y + SEATED_TOP * sc > room) sc = Math.max(0.78, (room - y) / SEATED_TOP); // then a smaller person
   p.position.y = y;
   p.scale.multiplyScalar(sc / (o.s || 1));
 }

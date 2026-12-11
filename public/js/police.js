@@ -28,7 +28,8 @@ const VMAX = [0, 46, 52, 57, 61, 65]; // chaser top speed (m/s) per star; a stoc
 export const SPEED_CAMS = [21, 57, 90, 138, 162, 198, 216, 260, 292, 316];
 // [police2] challan amounts (Rs) by how far over the limit (NH&MP-style tiers)
 const speedFine = (over) => (over > 40 ? 5000 : over > 20 ? 2500 : 1500);
-const NCARS = [0, 1, 2, 3, 4, 5];
+const ROADBLOCKS = false; // a roadblock brings extra police cars: off (one police car only)
+const NCARS = [0, 1, 1, 1, 1, 1]; // one police car at a time, whatever the wanted level
 const ROLES = ['tail', 'flank', 'ram', 'block', 'tail'];
 const GRACE = 8; // seconds after GO without any police reaction
 const fmtRs = (n) => 'Rs ' + Math.round(n).toLocaleString('en-IN');
@@ -468,7 +469,7 @@ export class Police {
     if (was === 0) {
       this.chaseT = 0;
       this.say('Control, speeding vehicle on the M-2. All units, pursuit!', 'کنٹرول، ایم ٹو پر تیز رفتار گاڑی۔ تمام یونٹ تعاقب کریں!');
-    } else if (this.stars >= 4 && was < 4) this.say('Suspect is not stopping. Set up a roadblock ahead!', 'ملزم نہیں رک رہا۔ آگے ناکہ لگاؤ!');
+    } else if (ROADBLOCKS && this.stars >= 4 && was < 4) this.say('Suspect is not stopping. Set up a roadblock ahead!', 'ملزم نہیں رک رہا۔ آگے ناکہ لگاؤ!');
     else if (this.stars === 3) this.say('Unit 7: Box him in. Gently, he is someone\'s uncle.', 'یونٹ 7: اسے گھیر لو، آرام سے۔');
     else this.say(why || 'Unit 4: Sir, please pull over. Your chai is getting cold.', 'جناب، گاڑی روکیں، چائے ٹھنڈی ہو رہی ہے۔');
     if (this.stars === 5 && !this.heli) this.spawnHeli();
@@ -707,7 +708,7 @@ export class Police {
     // patrols (cars that cruise and notice speeding)
     if (this.stars === 0 && this.t > GRACE) {
       this.patrolT -= dt;
-      if (this.patrolT <= 0 && this.cars.filter((c) => c.role === 'patrol').length < 2) {
+      if (this.patrolT <= 0 && !this.cars.some((c) => c.role === 'patrol' || c.chase)) {
         this.patrolT = rnd(35, 70);
         const c = makeCar();
         c.role = 'patrol';
@@ -754,7 +755,7 @@ export class Police {
       } else for (const o of b.officers) o.update(dt);
     }
     this.blocks = this.blocks.filter((b) => !b.gone);
-    if (this.stars >= 4 && !p.crashed && this.t > this.blockT && !this.blocks.some((b) => !b.done && b.z < p.z)) {
+    if (ROADBLOCKS && this.stars >= 4 && !p.crashed && this.t > this.blockT && !this.blocks.some((b) => !b.done && b.z < p.z)) {
       this.blockT = this.t + 30;
       this.spawnRoadblock(p);
     }
@@ -798,20 +799,22 @@ export class Police {
       this.offence('speed', `Overspeeding ${Math.round(kmh)} km/h in a ${lim} zone`, `تیز رفتاری ${Math.round(kmh)}`, speedFine(over));
       this.raise(over > 45 ? 2 : 1, `Radar post: ${Math.round(kmh)} km/h in a ${lim} zone. Unit, go go go!`);
       if (post.officer) post.officer.play('wave');
-      // the post car pulls out and joins the chase
-      this.group.remove(post.car.root);
-      this.group.add(post.car.root);
-      const c = post.car;
-      post.grp.remove(c.root);
-      c.root.position.set(c.x, 0, c.z);
-      c.role = 'tail';
-      c.k = 1;
-      c.chase = true;
-      c.on = true;
-      c.vmax = VMAX[this.stars];
-      c.speed = 0;
-      this.cars.push(c);
-      post.car = null;
+      // the post car pulls out and joins the chase (only if no unit is already on you: one police car at a time)
+      if (post.car && !this.cars.some((c) => c.chase && c.role !== 'leave')) {
+        this.group.remove(post.car.root);
+        this.group.add(post.car.root);
+        const c = post.car;
+        post.grp.remove(c.root);
+        c.root.position.set(c.x, 0, c.z);
+        c.role = 'tail';
+        c.k = 1;
+        c.chase = true;
+        c.on = true;
+        c.vmax = VMAX[this.stars];
+        c.speed = 0;
+        this.cars.push(c);
+        post.car = null;
+      }
     } else if (post.officer && !p.crashed) {
       post.officer.play('wave');
       if (over < 5) d.hud.popup('Thank you, sir!', 'good');
@@ -1112,7 +1115,7 @@ export class Police {
       }
     } else this.holdInput = { throttle: 0, brake: 1, steer: 0, nitro: false, horn: false, hold: true };
     // the patrol car: glide in behind, lights on
-    const cz = (P.stopZ ?? p.z) + p.hl + c.hl + 2.4, cx = tx;
+    const cz = (P.stopZ ?? p.z) + p.hl + c.hl + 1.6, cx = tx;
     c.speed = P.phase === 'stop' ? Math.max(0, p.speed) : 0;
     c.z += (cz - c.z) * Math.min(1, dt * (P.phase === 'stop' ? 1.6 : 3));
     c.x += (cx - c.x) * Math.min(1, dt * 1.8);
@@ -1143,11 +1146,12 @@ export class Police {
         P.walkT = 0;
       }
       P.walkT += dt;
-      if (P.walkT < 1.6) { // [cine] out of the car: a moment by the door, cap on, then the walk
-        if (P.walkT > 0.9) o.rotation.y += (Math.atan2(-(win.x - o.position.x), -(win.z - o.position.z)) - o.rotation.y) * Math.min(1, dt * 4);
+      if (P.walkT < 0.6) { // [cine] out of the car: a beat by the door, then a brisk walk
+        if (P.walkT > 0.2) o.rotation.y += (Math.atan2(-(win.x - o.position.x), -(win.z - o.position.z)) - o.rotation.y) * Math.min(1, dt * 4);
       } else {
-        if (o.clip !== 'walk') o.play('walk', 0.3);
-        if (walkTo(win, 1.25)) {
+        if (o.clip !== 'walk') { o.play('walk', { fade: 0.2 }); o.mixer.timeScale = 1.45; } // stride matches 1.9 m/s
+        if (walkTo(win, 1.9)) {
+          o.mixer.timeScale = 1;
           P.phase = 'write';
           P.t = 0;
           o.play('wave', 0.25); // salute at the window
@@ -1171,12 +1175,13 @@ export class Police {
       if (P.offs && P.t > T0 + 0.9 * (P.offs.length + 3)) {
         P.phase = 'back';
         P.t = 0;
-        o.play('walk', 0.3);
+        o.play('walk', { fade: 0.2 });
+        o.mixer.timeScale = 1.45;
         this.finishChallan();
         this.sub('Drive carefully. Allah hafiz.', 'احتیاط سے چلائیں۔ اللہ حافظ۔', 'OFFICER');
       }
     } else if (P.phase === 'back') {
-      if (!P.endT && (walkTo(door, 1.3) || P.t > 9)) P.endT = P.t; // [cine] back at his car: fade out
+      if (!P.endT && (walkTo(door, 1.9) || P.t > 5)) P.endT = P.t; // [cine] back at his car: fade out
       if (P.endT) this.cineFade(Math.min(1, (P.t - P.endT) / 0.8));
       if (P.endT && P.t - P.endT > 0.9) {
         this.cine(false);
@@ -1282,9 +1287,9 @@ export class Police {
       fov = set(p.x - 2.6 - k * 0.6, 0.75 + k * 0.25, p.z - 8.5 + k * 2, p.x + 0.4, 0.95, p.z + 7, 42, 1.2);
     } else if (P.phase === 'walk' && o) {
       const wt = P.walkT || 0;
-      if (wt < 2.2) {
+      if (wt < 1.4) {
         // 2. low in front of the patrol car's right wing: he steps out by the door, light bar flashing above him
-        const k = ease(wt / 2.2);
+        const k = ease(wt / 1.4);
         fov = set(c.x + 2.4 - k * 0.5, 0.55 + k * 0.2, c.z - 4.6 + k * 0.8, o.position.x, 1.35, o.position.z, 38, 0.8);
       } else {
         // 3. tracking shot: the camera walks backwards in front of him along your car

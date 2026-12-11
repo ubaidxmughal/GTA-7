@@ -626,6 +626,7 @@ function updateRace(dt, rdt, scale) {
   dmgfx.hud(!!p && !p.isHorse); // [damage] [horse]
   updateCamera(rdt, false);
   updateHud(p, raceT);
+  updateRage(rdt); // [rage]
   S.dtAudio = rdt; // [damage]
   raceAudio(p, raceT);
 }
@@ -915,6 +916,46 @@ function closeCall(p, o, gap) {
   hud.popup(`${gap < 0.5 ? 'INSANE ' : ''}CLOSE CALL${S.combo > 1 ? ' x' + S.combo : ''}  +${pts}`, 'good');
   if (o.big && Math.random() < 0.6) sound.truckHorn(0.9);
   else sound.bonus();
+  roadRage(p, o);
+}
+
+// [rage] a cut-up driver leans on the horn and shouts out of the window (speech bubble above his car)
+const RAGE = [
+  ['Oye! Baap ki sarak hai?', 'اوئے! باپ کی سڑک ہے؟'], ['Kuttay ka bacha!', 'کتے کا بچہ!'], ['Andha hai kya?', 'اندھا ہے کیا؟'],
+  ['Dimagh kharab hai tera?', 'دماغ خراب ہے تیرا؟'], ['Ullu ka pattha!', 'الو کا پٹھا!'], ['Licence kahan se liya?', 'لائسنس کہاں سے لیا؟'],
+  ['Marwaye ga kya?', 'مروائے گا کیا؟'], ['Aaram se, jahil!', 'آرام سے، جاہل!'], ['Gaari hai ya jahaz?', 'گاڑی ہے یا جہاز؟'],
+  ['Abay ruk, batata hoon!', 'ابے رک، بتاتا ہوں!'], ['Ghar pe koi intezar nahi kar raha?', 'گھر پہ کوئی انتظار نہیں کر رہا؟'],
+];
+const rage = { el: null, o: null, t: 0, next: 0, last: -1 };
+function roadRage(p, o) {
+  const now = performance.now() / 1000;
+  if (now < rage.next || !o || o.kind === 'dog' || Math.random() > 0.75) return;
+  rage.next = now + 3.5;
+  let i = Math.floor(Math.random() * RAGE.length);
+  if (i === rage.last) i = (i + 1) % RAGE.length;
+  rage.last = i;
+  if (!rage.el) {
+    rage.el = document.createElement('div');
+    rage.el.id = 'rage';
+    rage.el.style.cssText = 'position:fixed;left:0;top:0;z-index:30;pointer-events:none;max-width:260px;padding:7px 12px 8px;border-radius:14px;background:#fff;color:#111;font:700 15px/1.25 system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.35);transform:translate(-50%,-100%);opacity:0;transition:opacity .15s';
+    document.body.appendChild(rage.el);
+  }
+  rage.el.innerHTML = `${RAGE[i][0]}<div style="font:600 15px/1.4 'Noto Nastaliq Urdu',serif;direction:rtl;color:#333">${RAGE[i][1]}</div>`;
+  rage.o = o;
+  rage.t = 2.4;
+  setTimeout(() => sound.carHorn?.(0.8, clamp((o.x - p.x) / 8, -1, 1)), 120);
+}
+const _rv = new THREE.Vector3();
+function updateRage(dt) {
+  if (!rage.el) return;
+  rage.t -= dt;
+  const o = rage.o;
+  if (rage.t <= 0 || !o || document.body.classList.contains('cine-on')) { rage.el.style.opacity = 0; return; }
+  _rv.set(o.x, (o.h || 1.5) + 0.6, o.z).project(camera);
+  const vis = _rv.z < 1 && Math.abs(_rv.x) < 1.1 && Math.abs(_rv.y) < 1.1;
+  rage.el.style.opacity = vis ? Math.min(1, rage.t * 3) : 0;
+  rage.el.style.left = ((_rv.x + 1) / 2) * innerWidth + 'px';
+  rage.el.style.top = ((1 - _rv.y) / 2) * innerHeight + 'px';
 }
 
 // ------------------------------------------------------------------ effects

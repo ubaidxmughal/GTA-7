@@ -14,13 +14,13 @@ import { bend } from './bend.js';
 // Sketchfab models): seat = where the rider's backside sits, grip / peg = right-hand side (mirrored for the left),
 // lean = forward lean of the upper body (rad), knee = how far out the knees go
 export const BIKE_FIT = {
-  bike70: { seat: [0, 0.87, 0.2], grip: [0.33, 1.0, -0.42], peg: [0.19, 0.33, 0.02], lean: 0.04, knee: 0.35 },
-  bike1000: { seat: [0, 0.8, 0.3], grip: [0.3, 0.87, -0.42], peg: [0.2, 0.44, 0.3], lean: 0.72, knee: 0.55 },
+  bike70: { seat: [0, 0.87, 0.2], grip: [0.34, 1.06, -0.29], peg: [0.19, 0.33, 0.02], lean: 0.04, knee: 0.35 },
+  bike1000: { seat: [0, 0.8, 0.24], grip: [0.29, 0.9, -0.46], peg: [0.2, 0.44, 0.3], lean: 0.85, knee: 0.55 },
 };
 const PIVOT_Y = 1.2; // createRiderPivot() puts the pivot at chest height (the crash code throws the pivot)
 
 const _t = new THREE.Vector3(), _p = new THREE.Vector3(), _o = new THREE.Vector3(), _q = new THREE.Quaternion(), _wq = new THREE.Quaternion(), _pq = new THREE.Quaternion();
-const _xAxis = new THREE.Vector3(1, 0, 0);
+const _xAxis = new THREE.Vector3(1, 0, 0), _g = new THREE.Vector3();
 
 let helmetGeo = null, visorGeo = null;
 const helmetMats = new Map();
@@ -84,6 +84,7 @@ export class BikeRider {
     this.bones = {
       hips: B('Hips'), spine: B('Spine'), spine1: B('Spine1'), neck: B('Neck'), head: B('Head'),
       arm: [B('LeftArm'), B('RightArm')], fore: [B('LeftForeArm'), B('RightForeArm')], hand: [B('LeftHand'), B('RightHand')],
+      mid: [B('LeftHandMiddle1'), B('RightHandMiddle1')], // knuckles: the palm (not the wrist) goes on the grip
       up: [B('LeftUpLeg'), B('RightUpLeg')], leg: [B('LeftLeg'), B('RightLeg')], foot: [B('LeftFoot'), B('RightFoot')],
     };
     if (this.bones.head) {
@@ -130,9 +131,17 @@ export class BikeRider {
     for (let i = 0; i < 2; i++) {
       const s = i ? 1 : -1; // rider's left = -x
       if (b.arm[i] && b.fore[i] && b.hand[i]) {
-        par.localToWorld(_t.set(s * f.grip[0], f.grip[1], f.grip[2] - s * bar));
+        // palm a little above the bar's centre line (the fingers wrap round under it)
+        par.localToWorld(_t.set(s * f.grip[0], f.grip[1] + 0.025, f.grip[2] - s * bar));
         par.localToWorld(_p.set(s * 0.8, -0.6, 0.15)).sub(par.localToWorld(_o.set(0, 0, 0)));
         solveLimb(b.arm[i], b.fore[i], b.hand[i], _t, _p);
+        if (b.mid[i]) {
+          // the IK lands the wrist on the target: pull it back so the palm (3/4 of the way to the knuckles) is there
+          b.hand[i].getWorldPosition(_o);
+          b.mid[i].getWorldPosition(_g).sub(_o).multiplyScalar(0.75);
+          _t.sub(_g);
+          solveLimb(b.arm[i], b.fore[i], b.hand[i], _t, _p);
+        }
       }
       // feet on the pegs, knees forward and gripping the tank
       if (b.up[i] && b.leg[i] && b.foot[i]) {

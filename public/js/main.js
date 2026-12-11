@@ -1052,7 +1052,7 @@ function updateCamera(rdt, snap) {
     camera.lookAt(-8, 1, S.startZ - 50);
   }
   if (rest.open && p && !p.crashed && !S.spec && rest.pitCam(camera, p)) fov = 50; // [rest] pit-stop camera
-  if (p && !S.spec && police.cineCam(camera, p)) fov = 52; // [police2] pull-over cinematic
+  if (p && !S.spec) { const cf = police.cineCam(camera, p); if (cf) fov = cf; } // [police2] [cine] pull-over cutscene
   const sh = effects.shake;
   if (sh > 0.01) {
     camera.position.x += rnd(sh * 0.3);
@@ -1067,7 +1067,7 @@ function updateCamera(rdt, snap) {
     camera.quaternion.multiply(_pitchQ);
     S.camPitchQ = _pitchQ; // [elev] the cockpit pass removes it again (the cabin tilts with the car, not in front of you)
   }
-  People.PEOPLE_FLAGS.hidePlayerDriver = !!p && !p.isHorse && !S.spec && S.camMode !== 0 && !p.crashed; // [people] own driver hidden in first person / bumper view
+  People.PEOPLE_FLAGS.hidePlayerDriver = !!p && !p.isHorse && !S.spec && S.camMode !== 0 && !p.crashed && !police.pull; // [people] [cine] always seen in the cutscene own driver hidden in first person / bumper view
   if (S.debugCam) fov = S.debugCam(camera, p) || fov; // dev hook: window.__m2.S.debugCam = (camera, player) => fov
   camera.fov += (fov - camera.fov) * (snap ? 1 : Math.min(1, rdt * 3));
   camera.filmOffset = 0;

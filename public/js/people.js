@@ -56,6 +56,7 @@ export const KINDS = {
   man_sitting: { file: 'man_sitting.glb', gender: 'm', w: 0.9, stage: 'more', roles: ['driver', 'passenger'] },
   woman_saree: { file: 'woman_saree.glb', gender: 'f', w: 0.8, stage: 'more', roles: ['passenger', 'pedestrian'] },
   woman_modern: { file: 'woman_modern.glb', gender: 'f', w: 1.0, stage: 'more', roles: ['driver', 'passenger', 'pedestrian'] },
+  woman_alina: { file: 'woman_alina.glb', gender: 'f', w: 0.7, stage: 'more', roles: ['driver', 'passenger', 'pedestrian'] }, // [park]
 };
 
 const LOADED = new Map(); // kind → { template, clips: Map, info, pool: [] }

@@ -24,7 +24,11 @@ export const PIECES = [
   { name: 'exit-slip', u0: 98, u1: 190, f: (u) => { const t = sm(1 - (u - 100) / 90), c = 2.1 + 20 * t, h = 2.1 + 1.5 * t; return [c - h, c + h]; } },
   { name: 'exit-lane', u0: 185, u1: 350, f: (u) => [0, LANE_W * (1 - sm((u - 300) / 50))] },
 ];
-export const U_MIN = -310, U_MAX = 360; // the whole thing; the rail on the left is open over this range
+export const U_MIN = -310, U_MAX = 360;
+// [park] the sitting park between the entry slip road and the forecourt's near end (lawn, paths, gazebo, benches)
+export const PARK = { u0: -128, u1: -58, v0: 30, v1: 86 };
+const PARK_TREES = new Set(); // "x,z" of the park's own trees (treeSpots): the only scenery allowed on the lawn
+const treeKey = (x, z) => x.toFixed(2) + ',' + z.toFixed(2); // the whole thing; the rail on the left is open over this range
 
 // pavement intervals in world x at a given u (merged), highway included
 export function paved(u, hiwayLo, hiwayHi) {
@@ -62,6 +66,7 @@ export function blocked(x, z, pad = 3) {
   if (!h) return false;
   const v = X0 - x;
   if (v < -pad) return false;
+  if (h.u > PARK.u0 - pad && h.u < PARK.u1 + pad && v > PARK.v0 - pad && v < PARK.v1 + pad) return !PARK_TREES.has(treeKey(x, z)); // [park]
   for (const p of PIECES) {
     if (h.u < p.u0 - pad || h.u > p.u1 + pad) continue;
     const [a, b] = p.f(Math.max(p.u0, Math.min(p.u1, h.u)));
@@ -107,6 +112,15 @@ export function treeSpots(a) {
   for (let u = 20; u < 114; u += 10 + r() * 6) add(u, 91 + r() * 6); // behind the parking
   for (let v = 28; v < 62; v += 14 + r() * 6) add(-58 + r() * 4, v); // before the forecourt's near end
   for (let v = 20; v < 62; v += 14 + r() * 6) add(116 + r() * 4, v);
+  // [park] shade trees round the lawn and along the paths (planted even though blocked() keeps other scenery out)
+  const addPark = (u, v, kind) => {
+    const x = X0 - v, z = z0 - u;
+    PARK_TREES.add(treeKey(x, z));
+    out.push([kind || kinds[(r() * 4) | 0], x, z, 1.0 + r() * 0.45]);
+  };
+  for (let u = PARK.u0 + 4; u < PARK.u1 - 2; u += 9 + r() * 3) { addPark(u, PARK.v0 + 2.5); addPark(u, PARK.v1 - 2.5); }
+  for (let v = PARK.v0 + 12; v < PARK.v1 - 8; v += 10 + r() * 3) addPark(PARK.u0 + 2.5, v);
+  for (const [u, v] of [[-110, 45], [-104, 70], [-76, 44], [-80, 72], [-118, 62], [-70, 62]]) addPark(u + (r() - 0.5) * 2, v + (r() - 0.5) * 2, 'neem');
   for (let u = -280; u < -140; u += 22 + r() * 8) add(u, 8 + r() * 4);
   for (let u = 200; u < 330; u += 22 + r() * 8) add(u, 8 + r() * 4);
   return out;

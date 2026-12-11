@@ -26,6 +26,7 @@ export const DT = 0.05;
 const STEP_MS = 50;
 const B = 45;
 const KEEP_LEFT = 0.25, THRESH = 0.3, BSAFE = 3.0;
+const LC_CLEAR = 0.7; // [traffic] lane-change progress after which a car no longer blocks the lane it left
 const WRECK_LIFE = 55;
 const DENSITY = { light: 0.2, normal: 0.33, heavy: 0.5 };
 const EMPTY = [];
@@ -226,6 +227,27 @@ class Sim {
     this._vl = vl;
   }
 
+  // [traffic] closer leader among cars still leaving lane L (sets this._g / this._vl like _lead)
+  _leadChg(L, i, chg) {
+    const P = this.P;
+    for (let k = 0; k < chg.length; k++) {
+      const c = chg[k];
+      if (c === i || this.FROM[c] !== L || P[c] <= P[i]) continue;
+      const g = P[c] - P[i] - (this.LEN[c] + this.LEN[i]) * 0.5;
+      if (g < this._g) (this._g = g), (this._vl = this.V[c]);
+    }
+  }
+
+  // [traffic] a car joining from the shoulder still follows the cars queued on that shoulder ahead of it
+  _leadRamp(i) {
+    const P = this.P;
+    for (const o of this.ramp) {
+      if ((this.ST[o] !== 2 && this.ST[o] !== 4) || this.RS[o] < 150 || P[o] <= P[i]) continue;
+      const g = P[o] - P[i] - (this.LEN[o] + this.LEN[i]) * 0.5;
+      if (g < this._g) (this._g = g), (this._vl = this.V[o]);
+    }
+  }
+
   _mobil(i, L, obs) {
     const P = this.P, LEN = this.LEN;
     const aCur = this.ACC[i];
@@ -237,6 +259,12 @@ class Sim {
       for (let k = 0; k < obs.length; k++) {
         const o = obs[k];
         if (o.lanes[L2] && o.back < P[i] + LEN[i] / 2 + 3 && o.front > P[i] - LEN[i] / 2 - 3) blocked = true;
+      }
+      const chg = this._chg || EMPTY;
+      for (let k = 0; k < chg.length && !blocked; k++) {
+        const c = chg[k];
+        if (this.FROM[c] === L2 && Math.abs(P[c] - P[i]) < (LEN[c] + LEN[i]) * 0.5 + 6) blocked = true; // still in that lane
+        if (this.LANE[c] === L2 && Math.abs(P[c] - P[i]) < (LEN[c] + LEN[i]) * 0.5 + 6) blocked = true; // just moving into it
       }
       if (blocked) continue;
       const l2 = this.lists[L2];
@@ -281,11 +309,19 @@ class Sim {
     if (this.events.length) for (const ev of this.events) if (ev.step === s) this._apply(ev);
     const obs = this.events.length ? this.events.filter((e) => s >= e.step && s < e.end) : EMPTY;
 
+    // [traffic] cars part-way through a lane change still fill their old lane: the cars behind them there keep
+    // following them until they are mostly across (before this the follower drove straight into them)
+    const chg = this._chg || (this._chg = []);
+    chg.length = 0;
+    for (let L = 0; L < 3; L++) for (const i of this.lists[L]) if (this.LCT[i] < LC_CLEAR && this.FROM[i] !== L && this.FROM[i] < 3) chg.push(i);
+    for (const i of this.ramp) if (this.ST[i] === 3 && this.RS[i] < 30) chg.push(i); // exiting: still across lane 0 (FROM = 0)
     for (let L = 0; L < 3; L++) {
       const list = this.lists[L];
       for (let j = 0; j < list.length; j++) {
         const i = list[j];
         this._lead(L, j > 0 ? list[j - 1] : -1, i, obs);
+        if (chg.length) this._leadChg(L, i, chg);
+        if (L === 0 && this.FROM[i] === 3 && this.LCT[i] < LC_CLEAR) this._leadRamp(i); // [traffic] still on the shoulder
         this.ACC[i] = this._idm(i, this._g, this._vl);
       }
     }
@@ -305,8 +341,9 @@ class Sim {
       const i = moves[m], L = moves[m + 1], to = moves[m + 2];
       const l2 = this.lists[to];
       const k = this._findPos(l2, P[i]);
-      if (k > 0 && P[l2[k - 1]] - P[i] - (LEN[l2[k - 1]] + LEN[i]) / 2 < 2) continue;
-      if (k < l2.length && P[i] - P[l2[k]] - (LEN[i] + LEN[l2[k]]) / 2 < 2) continue;
+      const room = 3 + V[i] * 0.35; // [traffic] at least ~a third of a second of gap either side
+      if (k > 0 && P[l2[k - 1]] - P[i] - (LEN[l2[k - 1]] + LEN[i]) / 2 < room) continue;
+      if (k < l2.length && P[i] - P[l2[k]] - (LEN[i] + LEN[l2[k]]) / 2 < 3 + V[l2[k]] * 0.35) continue;
       const l1 = this.lists[L];
       l1.splice(l1.indexOf(i), 1);
       l2.splice(k, 0, i);
@@ -362,6 +399,7 @@ class Sim {
         if (this.PP[i] < pe && P[i] >= pe && this.LCT[i] >= 1 && hash3(this.seed + 101, i, m) < 0.25) {
           l0.splice(j, 1);
           this.ST[i] = 3;
+          this.FROM[i] = 0; // [traffic] lane-0 followers keep it as their leader while it slides out
           this.RX[i] = pe;
           this.RS[i] = P[i] - pe;
           this.ramp.push(i);
@@ -382,8 +420,29 @@ class Sim {
         }
         continue;
       }
-      const cap = this.RS[i] > 420 ? 3 : this.V0[i] < 24 ? this.V0[i] : 24;
-      V[i] = V[i] < cap ? Math.min(cap, V[i] + 1.5 * DT) : Math.max(cap, V[i] - 3 * DT);
+      let cap = this.RS[i] > 420 ? 3 : this.V0[i] < 24 ? this.V0[i] : 24;
+      // [traffic] queue behind the car ahead on the same slip road / shoulder (they used to drive through each other)
+      let gA = Infinity, vA = 0;
+      for (let q2 = 0; q2 < this.ramp.length; q2++) {
+        const o = this.ramp[q2];
+        if (o === i || P[o] <= P[i]) continue;
+        const onShoulder = this.RS[i] >= 150;
+        if (this.ST[o] === 3) { if (!onShoulder || this.RS[o] >= 40) continue; } // an exiting car crossing the shoulder ahead
+        else if ((this.ST[o] !== 2 && this.ST[o] !== 4) || (this.RX[o] !== this.RX[i] && !(onShoulder && this.RS[o] >= 150))) continue;
+        const g = P[o] - P[i] - (LEN[o] + LEN[i]) * 0.5;
+        if (g < gA) (gA = g), (vA = V[o]);
+      }
+      if (this.RS[i] >= 150) for (const o of this.lists[0]) { // cars that just pulled out of the queue are still on the shoulder
+        if (this.FROM[o] !== 3 || this.LCT[o] >= LC_CLEAR || P[o] <= P[i]) continue;
+        const g = P[o] - P[i] - (LEN[o] + LEN[i]) * 0.5;
+        if (g < gA) (gA = g), (vA = V[o]);
+      }
+      if (gA < Infinity) {
+        const want = 3 + V[i] * 1.2;
+        if (gA < want) cap = Math.min(cap, gA < 1.5 ? Math.min(vA, gA > 0.5 ? gA : 0) : vA + (gA - 1.5) * 0.5);
+      }
+      V[i] = V[i] < cap ? Math.min(cap, V[i] + 1.5 * DT) : Math.max(cap, V[i] - 6 * DT);
+      if (gA < Infinity && gA - V[i] * DT < 0.3) V[i] = gA > 0.3 ? (gA - 0.3) / DT : 0;
       P[i] += V[i] * DT;
       this.RS[i] = P[i] - this.RX[i];
       if (this.RS[i] >= 160) {

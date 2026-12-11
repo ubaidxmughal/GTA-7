@@ -45,3 +45,17 @@
 #busted .card.challan .writing { font-style: italic; opacity: 0.7; }
 @keyframes chLine { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
 @media (max-width: 640px) { #busted.challanMode { padding: 0 0 150px 12px; } }
+
+/* [cine] pull-over cutscene: letterbox, fades, film subtitles, no HUD */
+#cine { position: fixed; inset: 0; pointer-events: none; z-index: 30; display: none; }
+body.cine-on #cine { display: block; }
+body.cine-on #hud, body.cine-on #toasts, body.cine-on #police-choice, body.cine-on #progress { display: none !important; }
+#cine .bar { position: absolute; left: 0; right: 0; height: 11vh; background: #000; }
+#cine .bar.top { top: 0; } #cine .bar.bot { bottom: 0; }
+#cine .fade { position: absolute; inset: 0; background: #000; opacity: 0; }
+#cine .sub { position: absolute; left: 50%; bottom: 13vh; transform: translateX(-50%); max-width: 70vw; text-align: center; color: #fff; text-shadow: 0 2px 6px #000, 0 0 2px #000; opacity: 0; transition: opacity 0.4s; font: 500 clamp(15px, 2vw, 22px)/1.35 system-ui, sans-serif; }
+#cine .sub.show { opacity: 1; }
+#cine .sub i { display: block; font: 700 11px system-ui; letter-spacing: 3px; color: #ffd166; font-style: normal; margin-bottom: 4px; }
+#cine .sub span { display: block; } #cine .sub .ur { font-size: 0.85em; opacity: 0.85; margin-top: 2px; }
+body.cine-on #busted.challanMode { z-index: 31; align-items: flex-start; justify-content: flex-end; padding: 13vh 3vw 0 0; background: none; }
+body.cine-on #busted.challanMode .card { width: min(330px, 40vw); transform: rotate(1.5deg); }

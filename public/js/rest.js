@@ -11,7 +11,7 @@ import { bend } from './bend.js';
 import { makeVehicle } from './vehicles.js';
 import { fmtRs } from './tuning.js';
 import { FUEL_GRADES, gradesFor } from './fuel.js';
-import { SERVICE_AREAS_LIST, PIECES, X0, U_MIN, U_MAX, paved, areaAt, CANOPY_V, CANOPY_U, BAY_DX } from './restlayout.js';
+import { SERVICE_AREAS_LIST, PIECES, X0, U_MIN, U_MAX, paved, areaAt, CANOPY_V, CANOPY_U, BAY_DX, PARK } from './restlayout.js';
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const glbCache = new Map();
@@ -52,7 +52,8 @@ const PERSON_FILES = {
   attendant: ['man_sk_maroon', 'man_sk_brown', 'man_sk_beard'],
   vendor: ['man_sk_white'],
   elder: ['old_man_walking'],
-  woman: ['woman_hijab', 'woman_office'],
+  woman: ['woman_hijab', 'woman_office', 'woman_alina'],
+  alina: ['woman_alina'],
   man: ['man_sk_beard', 'man_sk_brown'],
   sitter: ['man_sk_sitting', 'man_sk_beard'],
 };
@@ -80,6 +81,36 @@ async function createPerson({ kind = 'man', clip = 'stand_idle', seed = 0 } = {}
   root.update = (dt) => mixer.update(dt);
   root.play(clip, 0);
   mixer.update(((seed * 0.37) % 1) * 2);
+  return root;
+}
+
+// [park] cats (Sketchfab CC-BY): the black one sits and licks its paw (its own clip), the calico stands. Normalised at
+// load: real height, feet on y = 0, facing -Z like the people.
+const CAT_DEFS = { black: { file: 'places/park/cat_black.glb', height: 0.3, yaw: Math.PI / 2 }, calico: { file: 'places/park/cat_calico.glb', height: 0.3, yaw: (5 * Math.PI) / 4 } };
+async function createCat(kind = 'black', seed = 0) {
+  const d = CAT_DEFS[kind];
+  const g = await loadGlb(d.file, 'restcat');
+  const model = cloneSkinned(g.scene);
+  const inner = new THREE.Group(), root = new THREE.Group();
+  inner.add(model);
+  root.add(inner);
+  model.rotation.y += d.yaw;
+  const mixer = g.animations.length ? new THREE.AnimationMixer(model) : null;
+  if (mixer) mixer.clipAction(g.animations[0]).play(), mixer.setTime(((seed * 0.61) % 1) * g.animations[0].duration);
+  inner.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  model.traverse((o) => {
+    if (o.isSkinnedMesh) {
+      o.computeBoundingBox();
+      box.union(o.boundingBox.clone().applyMatrix4(o.matrixWorld));
+    } else if (o.isMesh) box.expandByObject(o, true);
+    if (o.isMesh) o.frustumCulled = false;
+  });
+  const k = d.height / Math.max(1e-6, box.max.y - box.min.y);
+  inner.scale.setScalar(k);
+  const c = box.getCenter(new THREE.Vector3());
+  inner.position.set(-c.x * k, -box.min.y * k, -c.z * k);
+  root.update = (dt) => mixer?.update(dt * 0.8);
   return root;
 }
 
@@ -166,6 +197,54 @@ let metalMat = null;
 const getMetal = () => (metalMat ||= bend(new THREE.MeshLambertMaterial({ color: 0x9aa0a4 }), null, 'restmetal'));
 let woodMat = null;
 const getWood = () => (woodMat ||= bend(new THREE.MeshLambertMaterial({ color: 0x7a5a3a }), null, 'restwood'));
+
+// [park] lawn and paver materials (canvas textures: mown grass with darker patches; grey-buff interlocking pavers)
+let lawnMat = null, paverMat = null, hedgeMat = null;
+function getLawn() {
+  if (lawnMat) return lawnMat;
+  const t = canvasTex(512, 512, (g, W, H) => {
+    g.fillStyle = '#4f7a2c';
+    g.fillRect(0, 0, W, H);
+    const r = rng(11);
+    for (let i = 0; i < 260; i++) {
+      const x = r() * W, y = r() * H, R = 10 + r() * 40;
+      const gr = g.createRadialGradient(x, y, 0, x, y, R);
+      const c = r() < 0.5 ? '63,99,35' : r() < 0.7 ? '96,128,52' : '120,124,60';
+      gr.addColorStop(0, `rgba(${c},0.45)`);
+      gr.addColorStop(1, `rgba(${c},0)`);
+      g.fillStyle = gr;
+      g.fillRect(x - R, y - R, R * 2, R * 2);
+    }
+    for (let i = 0; i < 26000; i++) {
+      const x = r() * W, y = r() * H, l = 2 + r() * 4;
+      g.strokeStyle = `rgba(${(40 + r() * 70) | 0},${(80 + r() * 80) | 0},${(20 + r() * 40) | 0},0.55)`;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + (r() - 0.5) * 2, y - l);
+      g.stroke();
+    }
+  }, true);
+  t.repeat.set(1, 1);
+  return (lawnMat = bend(new THREE.MeshStandardMaterial({ map: t, roughness: 1 }), null, 'park_lawn'));
+}
+function getPaver() {
+  if (paverMat) return paverMat;
+  const t = canvasTex(256, 256, (g, W, H) => {
+    g.fillStyle = '#8f8a80';
+    g.fillRect(0, 0, W, H);
+    const r = rng(5), n = 8, w = W / n;
+    for (let j = 0; j < n * 2; j++)
+      for (let i = 0; i < n; i++) {
+        const x = i * w + (j % 2 ? w / 2 : 0), y = (j * w) / 2;
+        const k = 150 + r() * 50;
+        g.fillStyle = `rgb(${k | 0},${(k * 0.95) | 0},${(k * 0.86) | 0})`;
+        g.fillRect(x + 1, y + 1, w - 2, w / 2 - 2);
+        if (x + w > W) g.fillRect(x - W + 1, y + 1, w - 2, w / 2 - 2);
+      }
+  }, true);
+  return (paverMat = bend(new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 }), null, 'park_paver'));
+}
+const getHedge = () => (hedgeMat ||= bend(new THREE.MeshStandardMaterial({ color: 0x2f5a22, roughness: 1 }), null, 'park_hedge'));
 
 // strip geometry of one paved piece (local to the area group: x = X0 - v, z = -u)
 function ribbon(piece, step = 4) {
@@ -585,6 +664,7 @@ class Area {
         g.add(bed);
       }
       this._foodCourt(); // [shops] real tenants
+      await this._park(put); // [park] sitting park with benches, gazebo, picnic tables
       await this._parking(put);
     } catch (e) {
       console.warn('[rest] model load failed', e);
@@ -642,6 +722,119 @@ class Area {
     add(new THREE.PlaneGeometry(14, 2.2), getFasciaMat('court', { name: 'FOOD COURT', ur: 'فوڈ کورٹ', bg: '#0b4f96', fg: '#ffffff' }), this.X(V0 - 4.2) + 0.2, H + 2.2, -uc, Math.PI / 2);
     add(new THREE.BoxGeometry(0.2, 1.4, 0.2), trim, this.X(V0 - 4.1), H + 0.9, -uc + 5);
     add(new THREE.BoxGeometry(0.2, 1.4, 0.2), trim, this.X(V0 - 4.1), H + 0.9, -uc - 5);
+  }
+
+  // [park] a sitting park between the entry slip road and the forecourt: mown lawn ringed by a low hedge, paver paths
+  // (a spine from the forecourt plus a cross path) meeting at a round plaza with a wooden gazebo, park benches facing
+  // the paths, picnic tables and shaded table-shelters on the lawn, globe lamps, bins and concrete planters.
+  // Models: /models/places/park/*.glb (Sketchfab CC-BY, see CREDITS.md). Benches face +Z in their own frame.
+  async _park(put) {
+    const g = this.group;
+    const P = PARK, uc = (P.u0 + P.u1) / 2, vc = (P.v0 + P.v1) / 2, LU = P.u1 - P.u0, LV = P.v1 - P.v0;
+    const mesh = (geo, mat, v, y, u, ry = 0) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(this.X(v), y, -u);
+      m.rotation.y = ry;
+      m.frustumCulled = false;
+      g.add(m);
+      return m;
+    };
+    // lawn (UVs in metres / 6)
+    const lawnGeo = new THREE.BoxGeometry(LV, 0.12, LU);
+    const uv = lawnGeo.attributes.uv;
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, (uv.getX(k) * LV) / 6, (uv.getY(k) * LU) / 6);
+    mesh(lawnGeo, getLawn(), vc, -0.02, uc);
+    // hedge round the lawn, open where the paths come in
+    const SPINE_V = 57, CROSS_U = -93, PLAZA_R = 7.5, PW = 3;
+    const hedgeRun = (u0, u1, v) => {
+      // along u at fixed v, with gaps at the spine's end and the cross path
+      const gaps = [[CROSS_U - PW / 2 - 0.4, CROSS_U + PW / 2 + 0.4]];
+      let a = u0;
+      for (const [g0, g1] of [...gaps, [u1, u1]]) {
+        const b = Math.min(g0, u1);
+        if (b - a > 0.5) mesh(new THREE.BoxGeometry(0.7, 0.75, b - a), getHedge(), v, 0.37, (a + b) / 2);
+        a = g1;
+      }
+    };
+    hedgeRun(P.u0 + 0.5, P.u1 - 0.5, P.v0 + 0.5);
+    hedgeRun(P.u0 + 0.5, P.u1 - 0.5, P.v1 - 0.5);
+    for (const [v0, v1] of [[P.v0 + 0.5, SPINE_V - PW / 2 - 0.4], [SPINE_V + PW / 2 + 0.4, P.v1 - 0.5]]) {
+      mesh(new THREE.BoxGeometry(v1 - v0, 0.75, 0.7), getHedge(), (v0 + v1) / 2, 0.37, P.u1 - 0.5);
+      mesh(new THREE.BoxGeometry(v1 - v0, 0.75, 0.7), getHedge(), (v0 + v1) / 2, 0.37, P.u0 + 0.5);
+    }
+    // paths: spine along u at SPINE_V (from the forecourt at u = -50 to the far hedge), cross path along v at CROSS_U
+    const paver = getPaver();
+    const path = (geoW, geoL, v, u, alongU) => {
+      const geo = new THREE.BoxGeometry(alongU ? geoW : geoL, 0.1, alongU ? geoL : geoW);
+      const a = geo.attributes.uv;
+      for (let k = 0; k < a.count; k++) a.setXY(k, (a.getX(k) * (alongU ? geoW : geoL)) / 2.5, (a.getY(k) * (alongU ? geoL : geoW)) / 2.5);
+      return mesh(geo, paver, v, 0.03, u);
+    };
+    path(PW, -50 - P.u0 + 0.5, SPINE_V, (P.u0 + -50) / 2, true);
+    path(PW, LV - 1, P.v0 + LV / 2, CROSS_U, false);
+    // round plaza
+    const plaza = new THREE.CylinderGeometry(PLAZA_R, PLAZA_R, 0.1, 40);
+    const pa = plaza.attributes.uv, pp = plaza.attributes.position;
+    for (let k = 0; k < pa.count; k++) pa.setXY(k, pp.getX(k) / 2.5, pp.getZ(k) / 2.5);
+    mesh(plaza, paver, SPINE_V, 0.045, CROSS_U);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(PLAZA_R, 0.12, 6, 48).rotateX(Math.PI / 2), getCourtMat('paving'));
+    ring.position.set(this.X(SPINE_V), 0.1, -CROSS_U);
+    ring.frustumCulled = false;
+    g.add(ring);
+
+    const load = (f) => place('places/park/' + f + '.glb');
+    const [bench, benchC, picnic, gazebo, shelter, bin, lamp, planter] = await Promise.all(
+      ['bench_classic', 'bench_concrete', 'picnic_table', 'gazebo', 'park_shelter', 'park_bin', 'park_lamp', 'planter'].map(load),
+    );
+    const r = rng(this.i * 101 + 17);
+    this.seats = []; // { x, z, ry } seat spots (group frame) for sitters (hips over the seat, facing out of the bench)
+    // a bench at (u, v) whose front faces direction angle ry (0 = +Z in the group frame = toward smaller u)
+    const addBench = (u, v, ry, concrete = false) => {
+      const b = (concrete ? benchC : bench).clone(true);
+      put(b, u, v, ry, 1, 0.1);
+      if (!concrete) {
+        const fx = Math.sin(ry), fz = Math.cos(ry), sx = Math.cos(ry), sz = -Math.sin(ry);
+        for (const s of [-0.5, 0.5]) this.seats.push({ x: this.X(v) - fx * 0.06 + sx * s, z: -u - fz * 0.06 + sz * s, ry: ry + Math.PI }); // group frame
+      }
+      return b;
+    };
+    // benches along the spine, both sides, facing the path (path at +v side of the west row: face -x = ry -PI/2 ...)
+    // group frame: +v is -x. A bench on the low-v side faces +v -> -x -> ry = -PI/2; on the high-v side ry = +PI/2.
+    let k = 0;
+    for (let u = P.u0 + 8; u < P.u1 - 4; u += 7.5) {
+      if (Math.abs(u - CROSS_U) < PLAZA_R + 2) continue;
+      addBench(u, SPINE_V - PW / 2 - 1.1, -Math.PI / 2, k % 3 === 2);
+      addBench(u + 3.7, SPINE_V + PW / 2 + 1.1, Math.PI / 2, k % 3 === 1);
+      if (k % 2 === 0) put(bin.clone(true), u + 1.4, SPINE_V - PW / 2 - 0.7, 0, 1, 0.05);
+      k++;
+    }
+    // benches along the cross path, facing it (path along v at CROSS_U: low-u side faces -u -> +z -> ry = 0)
+    for (let v = P.v0 + 5; v < P.v1 - 3; v += 7.5) {
+      if (Math.abs(v - SPINE_V) < PLAZA_R + 2) continue;
+      addBench(CROSS_U - PW / 2 - 1.1, v, Math.PI, false);
+      addBench(CROSS_U + PW / 2 + 1.1, v + 3.7, 0, false);
+    }
+    // benches round the plaza, facing the gazebo
+    for (let j = 0; j < 6; j++) {
+      const a = (j / 6) * Math.PI * 2 + Math.PI / 6;
+      const du = Math.cos(a) * (PLAZA_R - 1.0), dv = Math.sin(a) * (PLAZA_R - 1.0);
+      // facing the centre: direction (-du, -dv) in (u, v); group frame x = -v, z = -u -> (dv, du)
+      addBench(CROSS_U + du, SPINE_V + dv, Math.atan2(dv, du));
+    }
+    // gazebo in the middle of the plaza
+    put(gazebo, CROSS_U, SPINE_V, Math.PI / 8, 0.85, 0.2);
+    // picnic tables on the lawn (two clusters) and table-shelters
+    for (const [u, v] of [[-118, 40], [-110, 37], [-116, 48], [-71, 40], [-64, 46]]) put(picnic.clone(true), u, v, r() * 0.6 - 0.3 + Math.PI / 2, 1, 0.1);
+    for (const [u, v] of [[-115, 74], [-70, 76], [-104, 80]]) put(shelter.clone(true), u, v, Math.PI / 2, 1, 0.1);
+    // lamps along the paths, planters at the entrances
+    for (let u = P.u0 + 6; u < P.u1; u += 12) put(lamp.clone(true), u, SPINE_V + PW / 2 + 0.4, 0, 1, 0), this.lamps.push([this.X(SPINE_V + PW / 2 + 0.4), 3.3, this.z0 - u, 2.2, 1, 0.92, 0.75]);
+    for (let v = P.v0 + 4; v < P.v1 - 2; v += 12) put(lamp.clone(true), CROSS_U - PW / 2 - 0.4, v, 0, 1, 0), this.lamps.push([this.X(v), 3.3, this.z0 - CROSS_U + PW / 2 + 0.4, 2.2, 1, 0.92, 0.75]);
+    for (const [u, v, ry] of [[P.u1 - 2, SPINE_V - PW / 2 - 1.2, Math.PI / 2], [P.u1 - 2, SPINE_V + PW / 2 + 1.2, Math.PI / 2], [CROSS_U - PW / 2 - 1.2, P.v0 + 2, 0], [CROSS_U + PW / 2 + 1.2, P.v0 + 2, 0]])
+      put(planter.clone(true), u, v, ry, 1, 0.05);
+    // path from the forecourt edge: planters either side of the park gate
+    put(planter.clone(true), -52, SPINE_V - PW / 2 - 1.2, Math.PI / 2, 1, 0.05);
+    put(planter.clone(true), -52, SPINE_V + PW / 2 + 1.2, Math.PI / 2, 1, 0.05);
+    this.park = { SPINE_V, CROSS_U, PW, PLAZA_R };
   }
 
   async _parking(put) {
@@ -720,12 +913,53 @@ class Area {
       await walk('woman', this.i, W(34, 47.6), W(94, 47.6), 1.0);
       await walk('man', this.i + 1, W(36, 48.9), W(96, 48.9), 1.0);
       await walk('woman', this.i + 1, W(-14, 40), W(-34, 40), 0.9);
+      await this._parkPeople(add, W);
     } catch (e) {
       console.warn('[rest] people failed', e);
     }
   }
 
+  // [park] people on the benches, strollers on the paths (Alina among them) and cats
+  async _parkPeople(add, W) {
+    if (!this.park || !this.seats) return;
+    const { SPINE_V, CROSS_U, PW } = this.park;
+    const r = rng(this.i * 977 + 3);
+    const kinds = ['sitter', 'woman', 'sitter', 'alina', 'elder', 'woman', 'sitter', 'man'];
+    const free = [];
+    let n = 0;
+    const jobs = [];
+    for (const seat of this.seats) {
+      if (n < 12 && r() < 0.42) jobs.push(add({ kind: kinds[n % kinds.length], seed: this.i + n * 3, clip: 'sit_passenger' }, seat.x, seat.z, seat.ry, { mode: 'sit' })), n++;
+      else free.push(seat);
+    }
+    await Promise.all(jobs);
+    const P = PARK;
+    const walk = (kind, seed, A, B, speed) => add({ kind, seed, clip: 'walk' }, A[0], A[1], 0, { mode: 'walk', a: A, b: B, speed, clip: 'walk' });
+    await walk('alina', 0, W(-56, SPINE_V - 0.6), W(P.u0 + 3, SPINE_V - 0.6), 1.05);
+    await walk('woman', this.i + 2, W(P.u0 + 6, SPINE_V + 0.7), W(-60, SPINE_V + 0.7), 0.95);
+    await walk('man', this.i + 3, W(CROSS_U - 0.6, P.v0 + 3), W(CROSS_U - 0.6, P.v1 - 3), 1.1);
+    await walk('elder', 1, W(CROSS_U + 0.7, P.v1 - 4), W(CROSS_U + 0.7, P.v0 + 4), 0.75);
+    // cats: on empty bench seats, by the gazebo, on the lawn and near the food court
+    this.cats = [];
+    const cat = async (kind, x, y, z, ry) => {
+      const c = await createCat(kind, this.cats.length + this.i);
+      c.position.set(x, y, z);
+      c.rotation.y = ry;
+      this.group.add(c);
+      this.cats.push(c);
+    };
+    for (let j = 0; j < 2 && j < free.length; j++) {
+      const s0 = free[(j * 7 + this.i) % free.length];
+      await cat('black', s0.x, 0.47, s0.z, s0.ry);
+    }
+    await cat('black', this.X(SPINE_V + 2.2), 0.05, -(CROSS_U + 5.5), 0.8);
+    await cat('calico', this.X(SPINE_V - 5.5), 0.05, -(CROSS_U - 3), 2.2);
+    await cat('calico', this.X(45.5), 0, -18, -1.2); // behind the food stalls, hoping for scraps
+    await cat('black', this.X(62.5), 0, -(-20), 0.4); // on the food-court walkway
+  }
+
   updatePeople(dt) {
+    if (this.cats) for (const c of this.cats) c.update(dt);
     for (const o of this.actors) {
       const p = o.p;
       if (o.mode === 'walk') {

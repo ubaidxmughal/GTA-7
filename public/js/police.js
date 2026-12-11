@@ -311,6 +311,7 @@ export class Police {
   }
 
   say(en, ur, kind = '') {
+    if (this.pull) return this.sub(en, ur, 'OFFICER'); // [cine] spoken line in the cutscene
     this.d.sound.radio();
     this.d.UI.toast(`RADIO  ${Math.random() < 0.35 && ur ? ur : en}`, kind || 'police');
   }
@@ -407,6 +408,7 @@ export class Police {
     this.cams = [];
     if (this.pull?.officer) this.group.remove(this.pull.officer);
     this.pull = null;
+    if (this.cineEl) this.cine(false); // [cine]
     this.spikes.length = 0;
     if (this.heli) this.group.remove(this.heli.grp);
     this.heli = null;
@@ -1021,6 +1023,7 @@ export class Police {
   }
 
   bust(dt, p) {
+    if (this.stars === 0 || this.t < this.holdUntil || p.crashed || this.pull) this._choice(false);
     if (this.stars === 0 || this.t < this.holdUntil) return;
     if (p.crashed) {
       if (this.crashBustT > 0 && (this.crashBustT -= dt) <= 0) this.busted('Wrecked while wanted');
@@ -1030,14 +1033,45 @@ export class Police {
     if (this.pull) return;
     // [police2] a chaser close behind (within ~45 m) and the player slowing below ~80 km/h: they pull you over
     // (stop on the hard shoulder). Waiting until they were 16 m away let them rear-end a braking player.
+    // [choice] a chaser close behind: the player decides. P (or the button) = pull over; keep driving = run for it.
+    // Coming to a stop by yourself also counts as pulling over. Nothing takes the wheel until the player chooses.
     let near = false;
     for (const c of this.cars) if (c.chase && c.role !== 'leave' && c.z - p.z > -6 && c.z - p.z < 45) near = true;
-    if (near && p.speed < 22) {
-      this.bustT += dt;
-      this.d.hud.warning('POLICE: PULL OVER ON THE LEFT', 0.4);
-      if (this.bustT > 0.8) this.startPull(p);
-    } else this.bustT = Math.max(0, this.bustT - dt * 2);
+    this._choice(near);
+    if (near) {
+      this.nearT = (this.nearT || 0) + dt;
+      if (this.wantPull || p.speed < 1.5) this.bustT += dt;
+      else this.bustT = 0;
+      if (this.wantPull || this.bustT > 1) {
+        this.wantPull = false;
+        this.nearT = 0;
+        this._choice(false);
+        return this.startPull(p);
+      }
+      // told to stop and still running after 7 s: that is fleeing
+      if (this.nearT > 7 && p.speed > 22 && !this.fledOnce) {
+        this.fledOnce = true;
+        this.say('Suspect is not stopping. In pursuit!', 'ملزم گاڑی نہیں روک رہا، تعاقب جاری ہے!');
+        this.raise(this.stars + 1, 'Refused to stop');
+      }
+    } else {
+      this.nearT = Math.max(0, (this.nearT || 0) - dt * 2);
+      if (this.nearT === 0) this.fledOnce = false;
+      this.bustT = 0;
+      this.wantPull = false;
+    }
   }
+
+  // [choice] no on-screen box: a one-line HUD hint while a patrol is behind; P pulls over, driving on = running
+  _choice(show) {
+    if (!this._pKey) {
+      this._pKey = true;
+      addEventListener('keydown', (e) => e.code === 'KeyP' && this._near && (this.wantPull = true));
+    }
+    this._near = !!show && !this.pull;
+    if (this._near) this.d.hud.warning('POLICE: PRESS P TO PULL OVER', 0.4);
+  }
+
 
   // [police2] ---------------------------------------------------------------- pull-over sequence
   // stop: the player's car is steered onto the hard shoulder and braked, the patrol car pulls in 9 m behind
@@ -1053,8 +1087,8 @@ export class Police {
     if (this.heli) this.heli.leave = true;
     car.role = 'pull';
     this.pull = { phase: 'stop', t: 0, car, officer: null, tx: -14.9 + p.hw * 0, how: 'Stopped by police', lines: 0 };
-    this.say('Sir, please stop on the left. Engine off, papers ready.', 'جناب، بائیں طرف گاڑی روکیں۔ کاغذات تیار رکھیں۔');
-    this.d.hud.popup('PULLED OVER', 'bad');
+    this.cine(true);
+    this.sub('Pull over on the left. Engine off, papers ready.', 'بائیں طرف گاڑی روکیں۔ کاغذات تیار رکھیں۔', 'LOUDSPEAKER');
     createPerson({ kind: 'police_officer', clip: 'walk' }).then((o) => {
       if (!o || !this.pull) return;
       o.visible = false;
@@ -1088,7 +1122,7 @@ export class Police {
     c.on = true;
     if (!o) return;
     const door = new THREE.Vector3(c.x + c.hw + 0.45, 0, c.z - 0.3); // patrol Corolla is right-hand drive
-    const win = new THREE.Vector3(p.x + p.hw + 0.6, 0, p.z - 0.15); // the player's driver window
+    const win = new THREE.Vector3(p.x + p.hw + 0.8, 0, p.z - 0.15); // the player's driver window
     const walkTo = (to, speed) => {
       const d = to.clone().sub(o.position);
       d.y = 0;
@@ -1103,39 +1137,55 @@ export class Police {
     if (P.phase === 'walk') {
       if (!o.visible) {
         o.position.copy(door);
+        o.rotation.y = Math.PI; // stepping out, facing back along the car
         o.visible = true;
-        o.play('walk');
+        o.play('stand_idle', 0);
+        P.walkT = 0;
       }
-      if (walkTo(win, 1.35)) {
-        P.phase = 'write';
-        P.t = 0;
-        o.play('stand_idle');
-        o.rotation.y = Math.PI / 2; // facing the driver's window (-x; the people models face -z)
-        this.say('Assalam-o-Alaikum. Licence please. You were going quite fast, sir.', 'السلام علیکم۔ لائسنس دکھائیں۔ آپ کافی تیز جا رہے تھے۔');
-        this.showChallan(true);
+      P.walkT += dt;
+      if (P.walkT < 1.6) { // [cine] out of the car: a moment by the door, cap on, then the walk
+        if (P.walkT > 0.9) o.rotation.y += (Math.atan2(-(win.x - o.position.x), -(win.z - o.position.z)) - o.rotation.y) * Math.min(1, dt * 4);
+      } else {
+        if (o.clip !== 'walk') o.play('walk', 0.3);
+        if (walkTo(win, 1.25)) {
+          P.phase = 'write';
+          P.t = 0;
+          o.play('wave', 0.25); // salute at the window
+          o.rotation.y = Math.PI / 2; // facing the driver's window (-x; the people models face -z)
+          this.sub('Assalam-o-Alaikum, sir. Licence and registration, please.', 'السلام علیکم جناب۔ لائسنس اور رجسٹریشن دکھائیں۔', 'OFFICER');
+        }
       }
     } else if (P.phase === 'write') {
-      // writing: one line of the challan appears every 0.8 s
-      const lines = Math.floor(P.t / 0.8);
-      if (lines !== P.lines) {
+      const T0 = 2.6; // greeting and salute first, then the book comes out
+      if (P.t > 1.3 && o.clip === 'wave') o.play('stand_idle', 0.4);
+      if (P.t > T0 && !P.offs) {
+        this.showChallan(true);
+        this.sub(`You were driving dangerously, sir. I have to write you a challan.`, 'آپ خطرناک ڈرائیونگ کر رہے تھے۔ چالان کرنا پڑے گا۔', 'OFFICER');
+      }
+      // writing: one line of the challan appears every 0.9 s
+      const lines = P.offs ? Math.floor((P.t - T0) / 0.9) : 0;
+      if (P.offs && lines !== P.lines) {
         P.lines = lines;
         this.showChallan(false, lines);
       }
-      if (P.t > 0.8 * (P.offs.length + 3)) {
+      if (P.offs && P.t > T0 + 0.9 * (P.offs.length + 3)) {
         P.phase = 'back';
         P.t = 0;
-        o.play('walk');
+        o.play('walk', 0.3);
         this.finishChallan();
+        this.sub('Drive carefully. Allah hafiz.', 'احتیاط سے چلائیں۔ اللہ حافظ۔', 'OFFICER');
       }
     } else if (P.phase === 'back') {
-      if (walkTo(door, 1.4) || P.t > 8) {
+      if (!P.endT && (walkTo(door, 1.3) || P.t > 9)) P.endT = P.t; // [cine] back at his car: fade out
+      if (P.endT) this.cineFade(Math.min(1, (P.t - P.endT) / 0.8));
+      if (P.endT && P.t - P.endT > 0.9) {
+        this.cine(false);
         this.group.remove(o);
         this.pull = null;
         this.holdInput = null;
         this.holdUntil = this.t + 4;
         c.role = 'leave';
         $('busted')?.classList.add('hidden');
-        this.d.UI.toast('Drive safe. Allah hafiz!', '');
       }
     }
   }
@@ -1180,20 +1230,87 @@ export class Police {
     this.maxStars = 0;
   }
 
-  // [police2] cinematic camera during the pull-over (main.js updateCamera); false = normal camera
+  // [cine] ---------------------------------------------------------------- the pull-over as a film
+  // letterbox, no HUD, subtitles, a fade in and out, and a shot list driven by the sequence's phase and time
+  cine(on) {
+    let el = this.cineEl;
+    if (!el) {
+      el = this.cineEl = document.createElement('div');
+      el.id = 'cine';
+      el.innerHTML = '<div class="bar top"></div><div class="bar bot"></div><div class="fade"></div><div class="sub"></div>';
+      document.body.appendChild(el);
+    }
+    document.body.classList.toggle('cine-on', on);
+    el.querySelector('.sub').classList.remove('show');
+    this.cineFade(on ? 1 : 0);
+    if (on) requestAnimationFrame(() => requestAnimationFrame(() => this.cineFade(0, 0.9)));
+  }
+  cineFade(k, secs = 0) {
+    const f = this.cineEl?.querySelector('.fade');
+    if (!f) return;
+    f.style.transition = secs ? `opacity ${secs}s ease` : 'none';
+    f.style.opacity = k;
+  }
+  sub(en, ur, who = '') {
+    const el = this.cineEl?.querySelector('.sub');
+    if (!el) return;
+    this.d.sound.radio?.();
+    el.innerHTML = `${who ? `<i>${who}</i>` : ''}<span>${en}</span>${ur ? `<span class="ur">${ur}</span>` : ''}`;
+    el.classList.add('show');
+    clearTimeout(this.subT);
+    this.subT = setTimeout(() => el.classList.remove('show'), 4200);
+  }
+
+  // shots (world frame: forward is -z, the hard shoulder is -x, the player's driver sits at +x)
   cineCam(camera, p) {
     const P = this.pull;
-    if (!P || P.phase === 'stop' || !p) return false;
-    const o = P.officer;
-    if (P.phase === 'write' && o) { // over the officer's shoulder into the driver's window
-      camera.position.set(p.x + p.hw + 2.3, 1.85, p.z + 1.9);
-      camera.lookAt(p.x + 0.2, 1.05, p.z - 0.5);
-    } else { // from the front-right: the officer walking between the two cars
-      camera.position.set(p.x + 5.2, 1.6, p.z - 4.5);
-      camera.lookAt(o ? o.position.x * 0.6 + p.x * 0.4 : p.x, 1.1, o ? o.position.z * 0.6 + p.z * 0.4 : p.z + 4);
-    }
-    return true;
+    if (!P || !p) return false;
+    const o = P.officer, c = P.car, t = P.t;
+    const now = performance.now() / 1000;
+    const hand = (k) => [Math.sin(now * 1.3) * 0.035 * k + Math.sin(now * 3.1) * 0.012 * k, Math.sin(now * 1.7 + 1) * 0.025 * k];
+    const set = (x, y, z, lx, ly, lz, fov, shake = 1) => {
+      const [hx, hy] = hand(shake);
+      camera.position.set(x + hx, y + hy, z);
+      camera.lookAt(lx, ly, lz);
+      return fov;
+    };
+    const ease = (u) => (u = Math.max(0, Math.min(1, u)), u * u * (3 - 2 * u));
+    let fov;
+    if (P.phase === 'stop') {
+      // 1. tracking from the shoulder ahead, low, looking back: the patrol's lights filling the frame behind you
+      const k = ease(t / 5);
+      fov = set(p.x - 2.6 - k * 0.6, 0.75 + k * 0.25, p.z - 8.5 + k * 2, p.x + 0.4, 0.95, p.z + 7, 42, 1.2);
+    } else if (P.phase === 'walk' && o) {
+      const wt = P.walkT || 0;
+      if (wt < 2.2) {
+        // 2. low in front of the patrol car's right wing: he steps out by the door, light bar flashing above him
+        const k = ease(wt / 2.2);
+        fov = set(c.x + 2.4 - k * 0.5, 0.55 + k * 0.2, c.z - 4.6 + k * 0.8, o.position.x, 1.35, o.position.z, 38, 0.8);
+      } else {
+        // 3. tracking shot: the camera walks backwards in front of him along your car
+        fov = set(o.position.x + 2.1, 1.45, o.position.z - 2.6, o.position.x - 0.3, 1.3, o.position.z + 0.6, 44, 1.6);
+      }
+    } else if (P.phase === 'write' && o) {
+      if (t < 2.6) {
+        // 4. the salute, seen from your seat: low, looking up at him through the window
+        fov = set(p.x + p.hw - 0.25, 1.12, p.z + 0.55, o.position.x, 1.5, o.position.z - 0.1, 50, 0.5);
+      } else if (t < 6.2) {
+        // 5. over his shoulder into your window, slow push in
+        const k = ease((t - 2.6) / 3.6);
+        fov = set(o.position.x + 0.85 - k * 0.3, 1.78 - k * 0.1, o.position.z + 1.5 - k * 0.5, p.x + 0.25, 1.05, p.z - 0.35, 40, 0.7);
+      } else {
+        // 6. profile from the front, closing on the book in his hands
+        const k = ease((t - 6.2) / 4);
+        fov = set(o.position.x + 1.9 - k * 0.7, 1.45, o.position.z - 3.2 + k * 1.2, o.position.x - 0.1, 1.3, o.position.z, 36, 0.8);
+      }
+    } else if (P.phase === 'back' && o) {
+      // 7. wide from ahead on the shoulder: both cars, lights, him walking back; slow crane up
+      const k = ease(t / 6);
+      fov = set(p.x - 3.4, 1.6 + k * 1.6, p.z - 13 - k * 2, (p.x + c.x) / 2 + 0.6, 1, (p.z + c.z) / 2, 40, 0.6);
+    } else return false;
+    return fov;
   }
+
 
   busted(how) {
     const d = this.d, S = this.S;

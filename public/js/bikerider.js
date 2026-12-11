@@ -22,7 +22,7 @@ const PIVOT_Y = 1.2; // createRiderPivot() puts the pivot at chest height (the c
 const _t = new THREE.Vector3(), _p = new THREE.Vector3(), _o = new THREE.Vector3(), _q = new THREE.Quaternion(), _wq = new THREE.Quaternion(), _pq = new THREE.Quaternion();
 const _xAxis = new THREE.Vector3(1, 0, 0), _g = new THREE.Vector3();
 
-let helmetGeo = null, visorGeo = null;
+let helmetGeo = null, visorGeo = null, chinGeo = null, rollGeo = null, padMat = null;
 const helmetMats = new Map();
 function helmetMat(hex) {
   let m = helmetMats.get(hex);
@@ -31,17 +31,25 @@ function helmetMat(hex) {
 }
 let visorMat = null;
 function makeHelmet(hex) {
-  // full-face shell down to the chin, with a dark visor band across the eyes
-  helmetGeo ||= new THREE.SphereGeometry(0.145, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.8);
-  visorGeo ||= new THREE.SphereGeometry(0.151, 18, 8, Math.PI * 0.68, Math.PI * 0.64, Math.PI * 0.42, Math.PI * 0.17);
+  // full-face helmet, sized to a real one (~26 cm wide, 30 cm front to back): shell, a dark visor across the eyes,
+  // a chin bar under it and a padded neck roll. The face is at -z of the head bone (three.js sphere: phi 1.5pi = -z).
+  helmetGeo ||= new THREE.SphereGeometry(0.128, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.78);
+  visorGeo ||= new THREE.SphereGeometry(0.133, 20, 8, Math.PI * 1.5 - Math.PI * 0.3, Math.PI * 0.6, Math.PI * 0.4, Math.PI * 0.16);
+  chinGeo ||= new THREE.SphereGeometry(0.131, 16, 6, Math.PI * 1.5 - Math.PI * 0.26, Math.PI * 0.52, Math.PI * 0.58, Math.PI * 0.18);
+  rollGeo ||= new THREE.TorusGeometry(0.098, 0.022, 8, 20);
   visorMat ||= bend(new THREE.MeshStandardMaterial({ color: 0x15181c, roughness: 0.05, metalness: 0.6 }), null, 'helmet_visor');
+  padMat ||= bend(new THREE.MeshStandardMaterial({ color: 0x1b1c1e, roughness: 0.85 }), null, 'helmet_visor');
   const g = new THREE.Group();
+  const S = [1, 1.06, 1.14];
   const shell = new THREE.Mesh(helmetGeo, helmetMat(hex));
-  shell.scale.set(1, 1.08, 1.12);
   const visor = new THREE.Mesh(visorGeo, visorMat);
-  visor.scale.set(1, 1.08, 1.12);
-  visor.rotation.y = Math.PI; // faces -z (forward)
-  g.add(shell, visor);
+  const chin = new THREE.Mesh(chinGeo, helmetMat(hex));
+  for (const m of [shell, visor, chin]) m.scale.set(...S);
+  const roll = new THREE.Mesh(rollGeo, padMat);
+  roll.rotation.x = Math.PI / 2;
+  roll.scale.set(1, 1.12, 1);
+  roll.position.y = -0.088;
+  g.add(shell, visor, chin, roll);
   return g;
 }
 
@@ -94,7 +102,7 @@ export class BikeRider {
       const ws = new THREE.Vector3();
       this.bones.head.getWorldScale(ws);
       h.scale.setScalar(1 / (ws.x || 1)); // the bone may be in cm
-      h.position.set(0, 0.075 / (ws.x || 1), 0.012 / (ws.x || 1)); // centred on the skull, covering the face
+      h.position.set(0, 0.078 / (ws.x || 1), 0.008 / (ws.x || 1)); // centred on the skull (a touch behind the bone: the face is at -z)
       h.traverse((o) => (o.frustumCulled = false));
     }
     // the ride clip may not key the spine / neck / head: keep their clip pose and reset it every frame, or the

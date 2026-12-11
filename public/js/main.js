@@ -557,11 +557,11 @@ function frame(now) {
 const mirror = { on: localStorage.getItem('m2-mirror') !== '0', cam: new THREE.PerspectiveCamera(32, 3.4, 0.5, 320), el: null, rt: null, q: null, qc: null, n: 0 };
 function rearMirror() {
   const p = S.player;
-  const show = mirror.on && p && !p.crashed && !S.spec && S.camMode !== CAM_COCKPIT && !police.pull && !document.body.classList.contains('cine-on') && !rest.open && !!S.race;
+  const show = mirror.on && p && !p.isBike && !p.isHorse && !p.crashed && !S.spec && S.camMode !== CAM_COCKPIT && !police.pull && !document.body.classList.contains('cine-on') && !rest.open && !!S.race;
   if (!mirror.el) {
     mirror.el = document.createElement('div');
     mirror.el.id = 'rear-mirror';
-    mirror.el.style.cssText = 'position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:5;pointer-events:none;border:5px solid #15171a;top:36px;border-radius:16px;box-shadow:0 4px 16px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.15);display:none';
+    mirror.el.style.cssText = 'position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:5;pointer-events:none;border:4px solid #15171a;top:36px;border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.15);display:none';
     document.body.appendChild(mirror.el);
     mirror.rt = new THREE.WebGLRenderTarget(640, 188, { samples: 0 });
     // flipped left-right like a real mirror (UVs reversed; no negative scale, so no culling surprises)
@@ -573,7 +573,7 @@ function rearMirror() {
   }
   mirror.el.style.display = show ? 'block' : 'none';
   if (!show) return;
-  const W = innerWidth, w = Math.round(Math.min(520, W * 0.34)), h = Math.round(w / 3.4), x = Math.round((W - w) / 2) + 5, y = 41;
+  const W = innerWidth, w = Math.round(Math.min(320, W * 0.2)), h = Math.round(w / 3.6), x = Math.round((W - w) / 2), y = 40;
   mirror.el.style.width = w + 'px';
   mirror.el.style.height = h + 'px';
   if (mirror.n++ % 2 === 0) { // the world behind, every other frame
@@ -587,8 +587,8 @@ function rearMirror() {
   const cv = renderer.domElement.height / renderer.getPixelRatio();
   renderer.setRenderTarget(null);
   renderer.setScissorTest(true);
-  renderer.setScissor(x, cv - y - h - 5, w, h);
-  renderer.setViewport(x, cv - y - h - 5, w, h);
+  renderer.setScissor(x, cv - y - h, w, h);
+  renderer.setViewport(x, cv - y - h, w, h);
   const ac = renderer.autoClear;
   renderer.autoClear = false;
   renderer.render(mirror.q, mirror.qc);
@@ -639,6 +639,7 @@ function updateRace(dt, rdt, scale) {
   pickSpectate();
   const focusZ = S.spec ? S.spec.z : p ? (p.crashed ? p.crashPos.z : p.z) : S.startZ;
   traffic.update(nowS - S.epoch - S.trafficLag, camera.position.z, p ? (p.crashed ? p.crashPos.z : p.z) : focusZ);
+  updateDogCine(dt, rdt); // [dogcine] after traffic: the struck dog is ours until it runs off
 
   const rr = rest.update(dt, p && raceT >= 0 ? p : null, camera); // [rest]
   S.restHold = !!(rr && rr.hold);
@@ -747,6 +748,7 @@ function hitDog(p, o, impact) {
   if (o._hit) return;
   o._hit = true;
   sound.bark(1);
+  startDogCine(p, o); // [dogcine]
   if ((p.isBike || p.isHorse) && p.speed > 7) {
     crash(p, o, { nx: Math.sign(p.x - o.x) || 1, nz: 0, depth: 0 }, Math.max(impact, p.speed * 0.45), true);
   } else {
@@ -755,6 +757,106 @@ function hitDog(p, o, impact) {
     effects.shake = Math.max(effects.shake, 0.3);
     hud.warning('Stray dog! Slow down near villages.', 2);
   }
+}
+
+// [dogcine] hitting a stray dog: slow motion, letterbox, the dog is knocked tumbling through the air, lands, shakes it
+// off and limps away to the verge (never hurt badly: a yelp, not gore). Two shots: low on the shoulder ahead as it
+// flies, then over its shoulder as it gets up and runs. The dog's sim position takes over again afterwards.
+let dogCine = null;
+const DOG_CINE_T = 3.4; // real seconds
+function startDogCine(p, o) {
+  if (dogCine || !o.view) return;
+  const s = Math.sign(o.x - p.x) || (Math.random() < 0.5 ? -1 : 1); // knocked away from the car's centre line
+  const v = Math.max(6, p.speed);
+  dogCine = {
+    o, T: 0, s, landed: 0, up: false, x: o.x, y: 0.25, z: o.z,
+    vx: s * (2.2 + v * 0.08), vy: Math.min(6.5, 2.6 + v * 0.12), vz: -v * 0.55,
+    rx: 0, rz: 0, wx: (Math.random() * 2 - 1) * 9, wz: -s * (8 + v * 0.3), yaw: o.view.root.rotation.y,
+    ix: o.x, iz: o.z, // impact point
+  };
+  S.slowmo = Math.max(S.slowmo, 1.6);
+  hud.popup('STRAY DOG!', 'bad');
+  if (!dogCine.el) {
+    let el = document.getElementById('dogcine');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'dogcine';
+      el.innerHTML = '<i></i><b></b>';
+      el.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:29';
+      for (const [k, side] of [['i', 'top'], ['b', 'bottom']]) el.querySelector(k).style.cssText = `position:absolute;left:0;right:0;${side}:0;height:0;background:#000;transition:height .35s ease;display:block`;
+      document.body.appendChild(el);
+    }
+    dogCine.el = el;
+  }
+  requestAnimationFrame(() => { for (const b of dogCine?.el.children || []) b.style.height = '11vh'; });
+  document.body.classList.add('cine-on');
+}
+function endDogCine() {
+  if (!dogCine) return;
+  for (const b of dogCine.el.children) b.style.height = '0';
+  if (!police.pull) document.body.classList.remove('cine-on');
+  dogCine = null;
+}
+function updateDogCine(dt, rdt) {
+  const c = dogCine;
+  if (!c) return;
+  c.T += rdt;
+  const o = c.o, view = o.view;
+  const p = S.player;
+  if (c.T > DOG_CINE_T || !traffic.dogs.has(o.k) || !p || S.spec || police.pull) return endDogCine();
+  if (p.crashed) { // a bike / horse went down too: the crash camera takes over, just finish the dog's flight
+    for (const b of c.el.children) b.style.height = '0';
+  }
+  const root = view.root;
+  if (!c.landed) {
+    c.vy -= 9.8 * dt;
+    c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt;
+    c.rx += c.wx * dt; c.rz += c.wz * dt;
+    if (c.y <= 0 && c.vy < 0) {
+      c.y = 0;
+      if (Math.abs(c.vy) > 2.2) { c.vy = -c.vy * 0.28; c.wx *= 0.5; c.wz *= 0.5; } // one bounce
+      else { c.landed = c.T; c.vy = 0; sound.bark(0.8); }
+    }
+  } else {
+    // slide to a stop, roll back onto its feet, then trot off to the near verge
+    const k = Math.min(1, dt * 5);
+    c.vx -= c.vx * k; c.vz -= c.vz * k;
+    c.x += c.vx * dt; c.z += c.vz * dt;
+    const since = c.T - c.landed;
+    if (since > 0.35) {
+      c.rx += (Math.round(c.rx / (Math.PI * 2)) * Math.PI * 2 - c.rx) * Math.min(1, rdt * 6);
+      c.rz += (Math.round(c.rz / (Math.PI * 2)) * Math.PI * 2 - c.rz) * Math.min(1, rdt * 6);
+    }
+    if (since > 0.75) {
+      if (!c.up) { c.up = true; sound.bark(0.5); }
+      const dir = c.s; // away across the shoulder
+      c.x += dir * 3.4 * dt;
+      c.z -= 1.2 * dt;
+      c.yaw += ((dir > 0 ? -Math.PI / 2 : Math.PI / 2) - c.yaw) * Math.min(1, rdt * 5);
+      view.anim?.speed(3.4);
+      view.anim?.update(dt * 0.85); // a limp: a touch slower than the stride wants
+      if (!view.anim) view.animate?.(c.T * 14, 0.8);
+    } else view.anim?.speed(0);
+  }
+  root.position.set(c.x, c.y, c.z);
+  root.rotation.set(c.rx, c.yaw, c.rz, 'YXZ');
+}
+// the two cinematic shots (fov returned); p = player
+function dogCam(p) {
+  const c = dogCine;
+  if (!c || p.crashed) return 0;
+  const T = c.T, hand = Math.sin(T * 2.1) * 0.03;
+  if (T < 1.7) {
+    // 1. low on the shoulder ahead of the impact, looking back: the car ploughs through, the dog tumbles across frame
+    const k = Math.min(1, T / 1.7);
+    camera.position.set(c.ix - c.s * 6.8 + hand, 1.0 + k * 0.3, c.iz - 14 + k * 2);
+    camera.lookAt(c.x * 0.7 + p.x * 0.3, 0.8 + Math.max(0, c.y) * 0.6, c.z * 0.7 + p.z * 0.3);
+    return 38;
+  }
+  // 2. over the dog: it finds its feet and runs off, your car pulling away behind
+  camera.position.set(c.x - c.s * 2.6 + hand, 1.6, c.z + 3.6);
+  camera.lookAt(c.x, 0.5, c.z - 1);
+  return 46;
 }
 
 function bump(p, o, hit, impact, side) {
@@ -1142,6 +1244,7 @@ function updateCamera(rdt, snap) {
   }
   if (rest.open && p && !p.crashed && !S.spec && rest.pitCam(camera, p)) fov = 50; // [rest] pit-stop camera
   if (p && !S.spec) { const cf = police.cineCam(camera, p); if (cf) fov = cf; } // [police2] [cine] pull-over cutscene
+  if (p && !S.spec && !p.crashed && dogCine) { const cf = dogCam(p); if (cf) fov = cf; } // [dogcine]
   const sh = effects.shake;
   if (sh > 0.01) {
     camera.position.x += rnd(sh * 0.3);

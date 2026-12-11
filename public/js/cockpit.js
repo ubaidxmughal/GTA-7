@@ -8,6 +8,19 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { clamp } from './config.js';
 import { loadInteriorGlb, splitZones, makeInteriorMaterials, wheelGeometry, toFinal, rawLift, RAW_WHEEL } from './cockpitint.js'; // [cockpit2]
 import { DriverRig } from './cockpitdriver.js'; // [cockpit2]
+import { curveU, elevU } from './bend.js'; // [cockpit3]
+
+// [cockpit3] Cars whose own modelled interior is used in first person (the real dashboard, seats and pillars of
+// that car) instead of the generic interior. Model frame of the car (after the right-hand-drive mirroring):
+// eye = driver's eye, wheel = steering-wheel centre, r = rim radius, tilt = wheel plane tilt from vertical (rad).
+// The car's own (static, merged) wheel is cut out of the player's copy and replaced by a turning one.
+export const OWN_COCKPIT = {
+  corolla: { eye: [0.315, 1.16, 0.02], wheel: [0.315, 0.875, -0.535], r: 0.18, tilt: 0.42, cutR: 0.06, band: 0.11 }, // the rim sits ~8 cm behind the hub
+  civic: { eye: [0.37, 1.2, 0.04], wheel: [0.37, 0.92, -0.53], r: 0.18, tilt: 0.42 },
+  mehran: { eye: [0.31, 1.22, 0.06], wheel: [0.31, 0.98, -0.4], r: 0.19, tilt: 0.5 },
+  landcruiser: { eye: [0.42, 1.48, -0.02], wheel: [0.42, 1.14, -0.57], r: 0.19, tilt: 0.42 },
+};
+const _c = new THREE.Vector3(), _d = new THREE.Vector3(), _n = new THREE.Vector3(), _mi = new THREE.Matrix4();
 
 export const CAM_COCKPIT = 2; // S.camMode: 0 chase, 2 first-person, 1 hood/bumper
 // C / CAM cycle: chase -> first-person -> hood -> chase
@@ -263,6 +276,43 @@ function crackTexture() {
   return t;
 }
 
+// [cockpit3] remove the triangles of a steering wheel (rim disc + hub + column) from a model, in its own copy only:
+// centre c / axis n in the frame of `frame` (the car's model group); r = rim radius incl. margin
+function cutDisc(root, frame, c, n, r, band = 0.055) {
+  root.updateMatrixWorld(true);
+  frame.updateMatrixWorld(true);
+  const toFrame = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Vector3(), w = new THREE.Vector3();
+  const inv = new THREE.Matrix4().copy(frame.matrixWorld).invert();
+  const inside = (pt) => {
+    const d = q.copy(pt).sub(c), a = d.dot(n), rad = Math.sqrt(Math.max(0, d.lengthSq() - a * a));
+    return (Math.abs(a) < band && rad < r) || (a < band && a > -0.32 && rad < 0.07); // rim/spokes, hub + column
+  };
+  let total = 0;
+  root.traverse((o) => {
+    if (!o.isMesh || o.isSkinnedMesh) return;
+    const g0 = o.geometry, pos = g0.attributes.position;
+    if (!pos) return;
+    toFrame.multiplyMatrices(inv, o.matrixWorld);
+    const idx = g0.index ? g0.index.array : null, n3 = idx ? idx.length : pos.count;
+    const keep = [];
+    let cut = 0;
+    for (let t = 0; t < n3; t += 3) {
+      const ia = idx ? idx[t] : t, ib = idx ? idx[t + 1] : t + 1, ic = idx ? idx[t + 2] : t + 2;
+      w.set(0, 0, 0);
+      for (const k of [ia, ib, ic]) w.add(p.fromBufferAttribute(pos, k).applyMatrix4(toFrame));
+      w.multiplyScalar(1 / 3);
+      if (inside(w)) { cut++; continue; }
+      keep.push(ia, ib, ic);
+    }
+    if (!cut) return;
+    total += cut;
+    const g1 = g0.clone(); // own copy: traffic cars share the template geometry
+    g1.setIndex(keep);
+    o.geometry = g1;
+  });
+  return total;
+}
+
 export class Cockpit {
   constructor(scene, renderer, world) {
     this.scene = scene;
@@ -297,7 +347,7 @@ export class Cockpit {
   // ---------------------------------------------------------------- build
   _setup(p) {
     if (this.group) {
-      this.iroot.remove(this.group);
+      this.group.parent?.remove(this.group); // [cockpit3] (own mode keeps it in the car's model group)
       this.group.traverse((o) => o.geometry?.dispose());
     }
     this.driver?.dispose();
@@ -308,7 +358,11 @@ export class Cockpit {
     this.token = (this.token || 0) + 1;
     const v = p.view;
     this.bike = p.isBike;
+    this.spin?.parent?.remove(this.spin); // [cockpit3]
     this.spin = this.bars = this.wheelSpin = this.cluster = null;
+    if (this.glassSwap) for (const [o, tint] of this.glassSwap) o.material = tint;
+    this.glassSwap = null;
+    this.own = null; // [cockpit3]
     this.arms = [];
     this.grips = [];
     this.mirrors = [];
@@ -322,6 +376,8 @@ export class Cockpit {
       this.eye = new THREE.Vector3(0, sport ? 1.2 : 1.32, sport ? 0.05 : 0.0);
       this._buildBike(g, v, sport, p);
       g.position.copy(this.eye);
+    } else if (OWN_COCKPIT[p.spec.model] && v.glb) {
+      this._buildOwn(g, p, OWN_COCKPIT[p.spec.model]); // [cockpit3] the car's real interior
     } else {
       this._buildCar(g, p, W, L, H, tall);
     }
@@ -329,6 +385,73 @@ export class Cockpit {
     this.cl.position.set(0, -0.1, -0.5);
     g.add(this.cl);
     if (!this.bike) this.cl.position.copy(this.eye).add(_v.set(0, -0.15, -0.45));
+  }
+
+  // [cockpit3] first person in the car's own interior
+  _buildOwn(g, p, cfg) {
+    const v = p.view;
+    this.own = cfg;
+    this.gauges = null;
+    this.eye = new THREE.Vector3(...cfg.eye);
+    const c = new THREE.Vector3(...cfg.wheel);
+    const n = new THREE.Vector3(0, Math.sin(cfg.tilt), Math.cos(cfg.tilt)).normalize(); // wheel axis, towards the driver
+    // the group lives in the car's model frame (so it moves with the body), drawn only in the interior pass
+    this.iroot.remove(g);
+    v.model.add(g);
+    // cut the model's own static steering wheel (rim disc + hub + column) out of the player's copy
+    this.cutCount = cutDisc(v.glb.obj.isLOD ? v.glb.obj.levels[0].object : v.glb.obj, v.model, c, n, cfg.r + (cfg.cutR ?? 0.035), cfg.band);
+    // windows: the game darkens car glass so cabins don't look empty from outside; from inside that tint dims
+    // the whole view. The player's copy gets clear glass (own materials: traffic keeps the tinted ones).
+    const near = v.glb.obj.isLOD ? v.glb.obj.levels[0].object : v.glb.obj;
+    const clear = new Map();
+    this.glassSwap = []; // [mesh, tinted material(s), clear material(s)]: clear only while in first person
+    near.traverse((o) => {
+      if (!o.isMesh) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      let any = false;
+      const out = mats.map((m) => {
+        if (!m || !m.transparent || m.opacity >= 0.9 || /lamp|light|lens|led|plate/i.test(m.name || '')) return m;
+        any = true;
+        if (!clear.has(m)) { const c2 = m.clone(); c2.opacity = Math.min(m.opacity, 0.14); clear.set(m, c2); }
+        return clear.get(m);
+      });
+      if (any) this.glassSwap.push([o, o.material, Array.isArray(o.material) ? out : out[0]]);
+    });
+    // a turning wheel in its place: leather rim, three spokes, hub with the horn pad
+    this.mats ||= makeInteriorMaterials();
+    const sg = (this.spin = new THREE.Group());
+    sg.position.copy(c);
+    sg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+    this.spinBase = sg.quaternion.clone();
+    const leather = this.mats.leatherWheel || M.leather;
+    sg.add(new THREE.Mesh(new THREE.TorusGeometry(cfg.r, 0.016, 10, 40), leather));
+    for (const a of [Math.PI / 2 + 0.2, Math.PI / 2 - 0.2 + Math.PI, -Math.PI / 2]) {
+      const sp = new THREE.Mesh(new THREE.BoxGeometry(cfg.r * 0.95, 0.03, 0.014), M.plastic);
+      sp.position.set(Math.cos(a) * cfg.r * 0.5, Math.sin(a) * cfg.r * 0.5, -0.01);
+      sp.rotation.z = a;
+      sg.add(sp);
+    }
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.05, 20), M.plastic);
+    hub.rotation.x = Math.PI / 2;
+    hub.position.z = -0.015;
+    sg.add(hub);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.034, 0.26, 12), M.plastic);
+    col.rotation.x = Math.PI / 2;
+    col.position.z = -0.16;
+    sg.add(col);
+    sg.traverse((o) => { o.castShadow = false; o.frustumCulled = false; });
+    v.model.add(sg); // visible from outside too (it replaced the model's own wheel)
+    this.wheelAxis = n;
+    this.wheelLocal = c;
+    this.wheelWorld = new THREE.Vector3();
+    this.wheelR = cfg.r;
+    // windscreen cracks when the car is badly damaged
+    const cr = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.6), new THREE.MeshBasicMaterial({ map: (this.crack ||= crackTexture()), transparent: true, opacity: 0, depthWrite: false, fog: false }));
+    cr.position.set(0, this.eye.y + 0.08, c.z - 0.25);
+    cr.rotation.x = -0.9;
+    cr.visible = false;
+    g.add(cr);
+    this.crackMesh = cr;
   }
 
   _buildCar(g, p, W, L, H, tall) {
@@ -557,8 +680,12 @@ export class Cockpit {
     this.used = false;
     if (!on) {
       if (p && p.view && !p.view.pivot.visible) p.view.pivot.visible = true;
+      if (this.own && this.group) this.group.visible = false; // [cockpit3] the cockpit arms live in the car: not in chase view
+      if (this.glassSwap) for (const [o, tint] of this.glassSwap) o.material = tint; // tinted glass from outside
       return;
     }
+    if (this.group) this.group.visible = true;
+    if (this.own && this.glassSwap) for (const [o, , clr] of this.glassSwap) o.material = clr; // clear glass from inside
     const v = p.view, model = v.model;
     v.root.updateMatrixWorld(true);
     const S = gS();
@@ -584,17 +711,35 @@ export class Cockpit {
       renderer.autoClear = ac0;
     }
     // animate: gauges, wheel, arms, damage
-    if (this.frame % 2 === 1) this.gauges.draw(p, S, night, 0.033);
+    if (this.gauges && this.frame % 2 === 1) this.gauges.draw(p, S, night, 0.033);
     const steer = clamp((p.view && S?.inp?.steer) || 0, -1, 1);
     this.wang = (this.wang || 0) + (-steer * 1.1 - (this.wang || 0)) * Math.min(1, (this.dt || 0.016) * 14); // [cockpit2] eased wheel angle
-    if (this.spin && this.wheelAxis) this.spin.quaternion.setFromAxisAngle(this.wheelAxis, this.wang);
+    if (this.spin && this.wheelAxis) {
+      if (this.own) this.spin.quaternion.setFromAxisAngle(this.wheelAxis, this.wang).multiply(this.spinBase); // [cockpit3] tilt kept
+      else this.spin.quaternion.setFromAxisAngle(this.wheelAxis, this.wang);
+    }
     if (this.bars) this.bars.rotation.y = -steer * 0.28;
     this.group.updateMatrixWorld(true);
+    // [cockpit3] own interior: the pivot (car body + interior + this group) is drawn in the interior pass, in the
+    // car root's frame; the world bend and road lift are switched off for it (they are relative to the camera)
+    let ownPar = null, ownVis = false, cx0 = 0, cy0 = 0, ek0 = 0;
+    if (this.own) {
+      ownPar = v.pivot.parent;
+      ownVis = v.pivot.visible;
+      this.iroot.add(v.pivot);
+      v.pivot.visible = true;
+      this.iroot.updateMatrixWorld(true);
+      this.wheelWorld.copy(this.wheelLocal).applyMatrix4(model.matrixWorld);
+      this.wheelAxisW = (this.wheelAxisW || new THREE.Vector3()).copy(this.wheelAxis).transformDirection(model.matrixWorld);
+      cx0 = curveU.value.x; cy0 = curveU.value.y; ek0 = elevU.uElevK.value;
+      curveU.value.set(0, 0);
+      elevU.uElevK.value = 0;
+    }
     if (!this.bike && this.wheelWorld) {
       // the player's own arms (real rigged person, sit_drive), hands kept on the rim of the turning wheel
       this.driver ||= new DriverRig(this.group);
       if (!this.driver.person) this.driver.ensure(4242 + (p.spec.model || '').length, this.eye);
-      this.driver.update(this.dt || 0.016, { centre: this.wheelWorld, axis: this.wheelAxis, radius: this.wheelR }, this.wang);
+      this.driver.update(this.dt || 0.016, { centre: this.wheelWorld, axis: this.own ? this.wheelAxisW : this.wheelAxis, radius: this.wheelR }, this.wang);
     }
     const gi = _m.copy(this.group.matrixWorld).invert();
     if (this.bike && this.grips.length === 2) {
@@ -615,8 +760,8 @@ export class Cockpit {
       this.crackMesh.visible = dmg > 0.45;
       this.crackMesh.material.opacity = clamp((dmg - 0.45) * 2.2, 0, 0.9);
     }
-    // interior camera = main camera expressed in the model frame
-    _m.copy(model.matrixWorld).invert().multiply(camera.matrixWorld);
+    // interior camera = main camera expressed in the model frame (own interior: the root's frame, where the pivot now is)
+    _m.copy(this.own ? v.root.matrixWorld : model.matrixWorld).invert().multiply(camera.matrixWorld);
     const ic = this.icam;
     _m.decompose(ic.position, ic.quaternion, ic.scale);
     ic.fov = camera.fov;
@@ -629,6 +774,12 @@ export class Cockpit {
     renderer.clearDepth();
     renderer.render(this.iscene, ic);
     renderer.autoClear = ac;
+    if (this.own) { // [cockpit3] put the car back in the world
+      ownPar.add(v.pivot);
+      v.pivot.visible = ownVis;
+      curveU.value.set(cx0, cy0);
+      elevU.uElevK.value = ek0;
+    }
   }
 
   _syncLights(model) {

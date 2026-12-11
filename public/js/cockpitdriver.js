@@ -68,6 +68,7 @@ export class DriverRig {
     this.bones = null;
     this.eye = new THREE.Vector3();
     this.hint = new THREE.Vector3(0, -1, 0.2);
+    this._pole = new THREE.Vector3();
   }
   // seed → deterministic man; `eye` = camera position in the parent's frame
   ensure(seed, eye, kind) {
@@ -116,10 +117,15 @@ export class DriverRig {
     const c1 = e1.clone(), c2 = e2.clone();
     for (let i = 0; i < 2; i++) {
       if (!b.arm[i] || !b.fore[i] || !b.hand[i]) continue;
-      const phi = (i === 0 ? Math.PI * (1 - 0.17) : Math.PI * 0.17) + angle; // left hand ~10 o'clock, right ~2 o'clock
+      // left hand ~9-10 o'clock, right ~2-3 o'clock; they follow the rim through part of the turn (real drivers
+      // shuffle rather than cross their arms)
+      const phi = (i === 0 ? Math.PI * (1 - 0.12) : Math.PI * 0.12) + angle * 0.75;
       const t = new THREE.Vector3().copy(wheel.centre).addScaledVector(c1, Math.cos(phi) * wheel.radius).addScaledVector(c2, Math.sin(phi) * wheel.radius);
-      // hand bone sits at the wrist; the grip is ~7 cm further along the forearm
-      solve(b.arm[i], b.fore[i], b.hand[i], t.addScaledVector(n, 0.015), this.hint);
+      // elbows always bend out and down (a pose-derived bend direction flipped mid-turn and the arms flailed)
+      const side = i === 0 ? -1 : 1;
+      this._pole.set(side * 0.9, -1, 0.25);
+      if (this.parent) this._pole.transformDirection(this.parent.matrixWorld);
+      solveLimb(b.arm[i], b.fore[i], b.hand[i], t.addScaledVector(n, 0.015), this._pole);
     }
   }
   // explicit wrist targets (group frame): [left, right] - e.g. motorbike grips

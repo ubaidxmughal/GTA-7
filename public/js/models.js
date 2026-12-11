@@ -503,11 +503,23 @@ export function tintGlb(obj, color) {
 
 // ---- per-car paint for GLB models
 const paintCache = new Map();
+// [cars] real car paint = coloured base coat under a glossy clear coat. Phones keep the cheaper standard material.
+const PAINT_PHYS = typeof matchMedia === 'undefined' || !matchMedia('(pointer: coarse)').matches;
+function carPaint(base, color) {
+  if (!PAINT_PHYS || !base.isMeshStandardMaterial) return base.clone();
+  const m = new THREE.MeshPhysicalMaterial();
+  THREE.MeshStandardMaterial.prototype.copy.call(m, base); // keep the model's normal / AO maps, side, name…
+  // keep the model's own base coat (its metalness / roughness already read as that car's paint) and add the
+  // lacquer: a thin, sharp clear-coat reflection over it
+  m.clearcoat = 0.6;
+  m.clearcoatRoughness = 0.06;
+  return m;
+}
 function paintMat(base, color) {
   const key = base.uuid + '|' + color;
   let m = paintCache.get(key);
   if (!m) {
-    m = base.clone();
+    m = carPaint(base, color);
     m.color = new THREE.Color(color);
     if (m.map) m.map = null; // a baked paint texture would fight the new colour
     m.vertexColors = false; // …and so would vertex colours (some models tint the body with them)

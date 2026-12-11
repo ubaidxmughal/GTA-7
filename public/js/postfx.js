@@ -60,8 +60,9 @@ void main() {
   if (d0 >= 0.99999) { gl_FragColor = vec4(1.0, 1.0, 0.0, 1.0); return; }
   vec2 px = 1.0 / uFull;
   vec3 P = viewPos(vUv);
-  vec3 Pr = viewPos(vUv + vec2(px.x, 0.0)), Pl = viewPos(vUv - vec2(px.x, 0.0));
-  vec3 Pu = viewPos(vUv + vec2(0.0, px.y)), Pd = viewPos(vUv - vec2(0.0, px.y));
+  // normals from neighbours 2 px away: 1 px differences on a grazing road are mostly depth rounding noise
+  vec3 Pr = viewPos(vUv + vec2(px.x * 2.0, 0.0)), Pl = viewPos(vUv - vec2(px.x * 2.0, 0.0));
+  vec3 Pu = viewPos(vUv + vec2(0.0, px.y * 2.0)), Pd = viewPos(vUv - vec2(0.0, px.y * 2.0));
   vec3 dx = abs(Pr.z - P.z) < abs(P.z - Pl.z) ? Pr - P : P - Pl;
   vec3 dy = abs(Pu.z - P.z) < abs(P.z - Pd.z) ? Pu - P : P - Pd;
   vec3 N = cross(dx, dy);
@@ -82,7 +83,8 @@ void main() {
     vec3 v = viewPos(uv) - P;
     float vv = dot(v, v);
     float vn = dot(v, N) * inversesqrt(vv + 1e-5);
-    occ += max(0.0, vn - 0.12) * clamp(1.0 - vv / (R * R), 0.0, 1.0);
+    // bias grows with distance (grazing angle): flat ground never occludes itself
+    occ += max(0.0, vn - 0.12 - dist * 0.0025) * clamp(1.0 - vv / (R * R), 0.0, 1.0);
   }
   float fade = 1.0 - smoothstep(70.0, 190.0, dist);
   float ao = 1.0 - clamp(occ / 12.0 * 4.2, 0.0, 1.0) * fade;
@@ -240,7 +242,7 @@ export class PostFX {
     if (q === 'min') return;
     const msaa = q === 'high' ? 4 : 0;
     const depth = new THREE.DepthTexture(W, H);
-    depth.type = THREE.UnsignedIntType;
+    depth.type = THREE.FloatType; // 32-bit float depth: 24-bit steps made the AO band the flat road (dark stripes across the lanes)
     depth.minFilter = depth.magFilter = THREE.NearestFilter;
     this.rtScene = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: msaa, depthTexture: depth, depthBuffer: true, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     this.depthTex = depth;
@@ -341,6 +343,10 @@ export class PostFX {
     const sh = this.sun.shadow;
     if (sh.mapSize.x === n) return;
     sh.mapSize.set(n, n);
+    // bigger texels need a bigger offset, or the road shadows itself inside the shadow box (a visible edge on 'low')
+    const k = 2048 / n;
+    sh.bias = -0.00035 * k;
+    sh.normalBias = 0.04 * k;
     sh.map?.dispose();
     sh.map = null;
   }

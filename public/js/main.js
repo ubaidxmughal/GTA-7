@@ -1038,6 +1038,7 @@ function updateCamera(rdt, snap) {
     camera.position.y += rnd(sh * 0.22);
     camera.rotateZ(rnd(sh * 0.02));
   }
+  if (S.debugCam) fov = S.debugCam(camera, p) || fov; // dev hook: window.__m2.S.debugCam = (camera, player) => fov
   camera.fov += (fov - camera.fov) * (snap ? 1 : Math.min(1, rdt * 3));
   camera.filmOffset = 0;
   camera.updateProjectionMatrix();

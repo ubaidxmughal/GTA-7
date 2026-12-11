@@ -5,6 +5,7 @@
 //   { root, pivot, model, shadow, w, l, h, isHorse, riderPivot, tick(dt, speed, st), resetRider(), eye(out), ... }
 // view.tick() is called every frame by player.js (local player) and remote.js (other players).
 import * as THREE from 'three';
+import { solveLimb } from './cockpitdriver.js'; // [horse] stirrup IK
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
@@ -96,6 +97,7 @@ const cloth = (hex) => {
 const SEAT = new THREE.Vector3(0, 1.42, 0.3); // saddle contact point in horse model space (metres)
 const H = 2.25, HW = 0.84, HL = 2.5; // visual height; collision box (rider's knees included) and length
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _q = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
+const _legT = new THREE.Vector3(), _legP = new THREE.Vector3(), _legO = new THREE.Vector3(); // [horse] stirrup IK
 
 export function makeHorseView(color, makeShadow) {
   const root = new THREE.Group();
@@ -179,7 +181,7 @@ export function makeHorseView(color, makeShadow) {
   }
 
   // rider
-  let person = null, hands = [], headBone = null, riderKind = riderKindFor(color);
+  let person = null, hands = [], legs = [], headBone = null, riderKind = riderKindFor(color);
   const attachRider = () => {
     if (person) return;
     const p = createPerson({ kind: riderKind, clip: 'ride', seed: Math.random() });
@@ -188,6 +190,7 @@ export function makeHorseView(color, makeShadow) {
     riderPivot.add(p);
     const r = p.userData.root;
     hands = [r.getObjectByName('LeftHand'), r.getObjectByName('RightHand')];
+    legs = ['Left', 'Right'].map((side) => [r.getObjectByName(side + 'UpLeg'), r.getObjectByName(side + 'Leg'), r.getObjectByName(side + 'Foot')]); // [horse] stirrup IK
     headBone = r.getObjectByName('Head');
     view.person = p;
     view.riderHead = headBone;
@@ -271,6 +274,21 @@ export function makeHorseView(color, makeShadow) {
         riderPivot.position.y = Math.abs(Math.sin(cyc * 0.5 + 0.9)) * 0.045 * (walkW * 0.5 + g);
       }
       person.update(dt);
+      // [horse] real riding seat: feet in the stirrups, knees bent forward and out around the barrel, heels down.
+      // The 'ride' clip leaves the legs hanging straight beside the horse; IK puts each ankle over its stirrup iron
+      // (seat frame: irons at x = +-0.325, y = -0.6; ankle ~7 cm above, a little behind) and the knee towards the
+      // pole. Rising trot / gallop: the irons stay with the saddle while the rider bobs, so the knees flex.
+      if (!riderPivot.userData.thrown && riderPivot.parent === seat) {
+        seat.updateWorldMatrix(true, false);
+        for (let i = 0; i < 2; i++) {
+          const [up, lo, ft] = legs[i] || [];
+          if (!up || !lo || !ft) continue;
+          const sx = i ? 1 : -1; // rider's left leg = -x (he faces -z)
+          seat.localToWorld(_legT.set(sx * 0.37, -0.56, 0.02));
+          seat.localToWorld(_legP.set(sx * 1.0, -0.15, -0.75)).sub(seat.localToWorld(_legO.set(0, 0, 0)));
+          solveLimb(up, lo, ft, _legT, _legP);
+        }
+      }
       if (fpv && headBone) headBone.scale.setScalar(0.001);
       // reins
       if (reins[0].visible && bMouth) {
@@ -335,8 +353,8 @@ function buildSaddle(g, color) {
   for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.03, 0.22, 0.4), leather(), s * 0.2, -0.13, 0.0, 0, s * 0.15);
   // stirrup leathers (the rider's feet sit in the clip's own pose; these are cosmetic)
   for (const s of [-1, 1]) {
-    add(new THREE.BoxGeometry(0.015, 0.5, 0.02), strap(), s * 0.3, -0.34, -0.06, 0, s * 0.12);
-    add(new THREE.BoxGeometry(0.1, 0.012, 0.09), brass(), s * 0.325, -0.6, -0.06, 0, 0);
+    add(new THREE.BoxGeometry(0.015, 0.56, 0.02), strap(), s * 0.33, -0.34, -0.01, 0, s * 0.26);
+    add(new THREE.BoxGeometry(0.1, 0.012, 0.09), brass(), s * 0.37, -0.63, 0.0, 0, 0); // irons under the rider's feet (IK)
   }
   // girth strap
   add(new THREE.BoxGeometry(0.62, 0.04, 0.05), strap(), 0, -0.34, 0.02, 0, 0);

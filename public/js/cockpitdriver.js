@@ -41,6 +41,25 @@ function solve(A, B, C, target, down) {
   rotateBoneWorld(B, pc2.sub(pb2), pa.clone().addScaledVector(u, dd).sub(elbow));
 }
 
+// [horse] two-bone IK that always bends towards `pole` (world direction), e.g. a rider's knee forward and out
+export function solveLimb(A, B, C, target, pole) {
+  A.updateWorldMatrix(true, true);
+  const pa = A.getWorldPosition(_a).clone(), pb = B.getWorldPosition(_b).clone(), pc = C.getWorldPosition(_c).clone();
+  const l1 = pa.distanceTo(pb), l2 = pb.distanceTo(pc);
+  const to = _u.copy(target).sub(pa);
+  const d = to.length();
+  const dd = Math.min(Math.max(d, Math.abs(l1 - l2) + 0.01), (l1 + l2) * 0.995);
+  const u = to.normalize().clone();
+  const perp = pole.clone().addScaledVector(u, -pole.dot(u));
+  if (perp.lengthSq() < 1e-6) return;
+  perp.normalize();
+  const a = (l1 * l1 - l2 * l2 + dd * dd) / (2 * dd), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+  const knee = pa.clone().addScaledVector(u, a).addScaledVector(perp, h);
+  rotateBoneWorld(A, pb.clone().sub(pa), knee.clone().sub(pa));
+  const pc2 = C.getWorldPosition(_c).clone(), pb2 = B.getWorldPosition(_b).clone();
+  rotateBoneWorld(B, pc2.sub(pb2), pa.clone().addScaledVector(u, dd).sub(knee));
+}
+
 export class DriverRig {
   constructor(parent) {
     this.parent = parent;

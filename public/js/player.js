@@ -112,7 +112,8 @@ export class Player {
     const top = s.top * dmTop * (nitroOn ? s.nitroTop : 1);
     // [free] service areas: leave lane-mode once off the carriageway, come back when rejoining it pointing forward
     const inArea = this.freeZone ? this.freeZone(this.z) : false;
-    if (!this.free && inArea && this.x < FREE_ENTER_X) this._enterFree();
+    if (this.alwaysFree) { if (!this.free) this._enterFree(); } // [city] free roam: real steering everywhere
+    else if (!this.free && inArea && this.x < FREE_ENTER_X) this._enterFree();
     else if (this.free && (!inArea || (this.x > FREE_EXIT_X && this.sv > 2 && Math.abs(this.yaw) < 0.3))) this._exitFree();
     if (this.free) return this._freeUpdate(dt, inp, top, nitroOn, dmAcc);
     const v = this.speed;

@@ -1580,6 +1580,29 @@ export class World {
 
   waterMat() { return getWaterMat(); } // [water] shared with road.js (canals)
 
+  // [city] sky, sun and reflections only (the free-roam city reuses them without the motorway scenery)
+  updateSky(cam) {
+    WATER_T.value = (performance.now() / 1000) % 3600;
+    this.sky.position.copy(cam.position);
+    if (this.skyWant !== this.skyReq) this._loadSky(this.skyWant);
+    if (this.skyFade < 1 && this.skyU.uSkyMap.value) {
+      this.skyFade = Math.min(1, this.skyFade + 1 / 30);
+      this.skyU.uMapMix.value = this.skyFade;
+      this._applyHorizon(this.skyFade);
+    }
+    const rot = (((performance.now() - this.driftT0) / 1000) * SKY_DRIFT) % 1;
+    fogRotU.value = rot;
+    this.sun.position.copy(this.sunBase).applyAxisAngle(THREE.Object3D.DEFAULT_UP, rot * Math.PI * 2).multiplyScalar(100);
+    this.scene.environmentRotation.y = rot * Math.PI * 2;
+  }
+  // [city] hide the motorway's own road, ground, verges and terrain
+  hideMotorway() {
+    for (const m of this.strips) m.visible = false;
+    if (this.ground) this.ground.visible = false;
+    if (this.terrain?.group) this.terrain.group.visible = false;
+    this.routeGroup.visible = false;
+  }
+
   update(cam, force = false) {
     const camZ = cam.position.z;
     WATER_T.value = (performance.now() / 1000) % 3600; // [water] ripple clock

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>DHA Lahore · Free Roam</title>
+  <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="/css/city.css" />
+  <script type="importmap">
+    { "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/examples/jsm/" } }
+  </script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="flash"></div>
+  <div id="city-load"><b>DHA LAHORE</b><span class="ur">ڈی ایچ اے لاہور</span><small id="city-status">Loading the map…</small></div>
+  <div id="city-hud" class="hidden">
+    <div id="city-where"><b id="cw-road"></b><small id="cw-phase"></small></div>
+    <canvas id="city-map" width="220" height="220"></canvas>
+    <div id="speedo" class="city-speedo">
+      <div class="row"><b id="h-speed">0</b><span class="gear" id="h-gear">N</span></div>
+      <div class="unit">km/h</div>
+    </div>
+    <div id="city-keys">C camera · H horn · R reset · M mute · Esc menu</div>
+  </div>
+  <div id="corner">
+    <a id="btn-menu" class="cornerbtn" href="/">MENU</a>
+    <button id="btn-cam" type="button" title="Camera (C)">CAM</button>
+    <button id="btn-mute" type="button" title="Sound (M)">SOUND</button>
+  </div>
+  <div id="city-credit">Map data © OpenStreetMap contributors (ODbL) · Building footprints © Microsoft (ODbL)</div>
+  <div id="toasts"></div>
+  <script type="module" src="/js/city/city.js"></script>
+</body>
+</html>

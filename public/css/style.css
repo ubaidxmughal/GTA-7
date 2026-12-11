@@ -560,3 +560,4 @@ body:has(#touch:not(.hidden)) #speedo { bottom: 120px; }
   .route-cards { grid-template-columns: 1fr 1fr; }
 }
 .sr-bottom .primary.big { width: auto; min-width: 260px; }
+a.gm-item { text-decoration: none; }

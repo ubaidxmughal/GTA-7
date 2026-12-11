@@ -764,6 +764,7 @@ export class Cockpit {
     _m.copy(this.own ? v.root.matrixWorld : model.matrixWorld).invert().multiply(camera.matrixWorld);
     const ic = this.icam;
     _m.decompose(ic.position, ic.quaternion, ic.scale);
+    if (S?.camPitchQ) ic.quaternion.multiply(_q.copy(S.camPitchQ).invert()); // [elev] the cabin tilts with the car: no grade pitch inside
     ic.fov = camera.fov;
     ic.aspect = camera.aspect;
     ic.filmOffset = camera.filmOffset;

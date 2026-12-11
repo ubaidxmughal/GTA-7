@@ -96,6 +96,10 @@ export class BikeRider {
       h.position.set(0, 0.075 / (ws.x || 1), 0.012 / (ws.x || 1)); // centred on the skull, covering the face
       h.traverse((o) => (o.frustumCulled = false));
     }
+    // the ride clip may not key the spine / neck / head: keep their clip pose and reset it every frame, or the
+    // lean below accumulates frame after frame (the head span round)
+    p.update(0);
+    this.base = ['hips', 'spine', 'spine1', 'neck', 'head'].map((k) => [this.bones[k], this.bones[k]?.quaternion.clone()]);
     this.person = p;
     if (this.box) this.box.visible = false;
   }
@@ -105,6 +109,7 @@ export class BikeRider {
     const p = this.person;
     if (!p) return;
     p.update(dt);
+    for (const [b, q] of this.base) if (b && q) b.quaternion.copy(q); // reset before leaning (see _ensure)
     if (this.pivot.userData.thrown) return; // tumbling after a crash: the clip only
     const b = this.bones, f = this.fit;
     const par = this.pivot.parent; // the bike's model group (the IK targets are in its frame)

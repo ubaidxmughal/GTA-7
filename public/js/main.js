@@ -1060,6 +1060,7 @@ function updateCamera(rdt, snap) {
     S.camPitch = (S.camPitch ?? sl) + (sl - (S.camPitch ?? sl)) * (snap ? 1 : Math.min(1, rdt * 4));
     _pitchQ.setFromAxisAngle(_xAxis, Math.atan(S.camPitch));
     camera.quaternion.multiply(_pitchQ);
+    S.camPitchQ = _pitchQ; // [elev] the cockpit pass removes it again (the cabin tilts with the car, not in front of you)
   }
   People.PEOPLE_FLAGS.hidePlayerDriver = !!p && !p.isHorse && !S.spec && S.camMode !== 0 && !p.crashed; // [people] own driver hidden in first person / bumper view
   if (S.debugCam) fov = S.debugCam(camera, p) || fov; // dev hook: window.__m2.S.debugCam = (camera, player) => fov

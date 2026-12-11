@@ -154,7 +154,9 @@ function treeClear(x, z, skipBld) { // [buildings] skipBld: the building layout 
 const hedgeClear = (z) => !CLEAR_IC.some((c) => Math.abs(z - c) < 4.5) && !CLEAR_TOLL.some((c) => Math.abs(z - c) < 25);
 function shrub(b, r, x, z, col) {
   const s = 0.8 + r() * 1.5;
-  b.add('ico', x, s * 0.3, z, s * 1.4, s, s * 1.4, col, r() * 6);
+  const rot = r() * 6;
+  if (b.veg) return b.veg.tree('olive', x, z, 0.25 + s * 0.15); // real scrub instead of a flat green icosahedron
+  b.add('ico', x, s * 0.3, z, s * 1.4, s, s * 1.4, col, rot);
 }
 const NOBOX = { add() {}, veg: null }; // [buildings] the old box houses draw nothing now (buildings.js builds real ones) but keep the random stream
 function house(b, r, x, z, sc = 1, palette = C.brick) {

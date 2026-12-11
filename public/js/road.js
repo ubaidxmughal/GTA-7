@@ -92,7 +92,11 @@ function buildCuts(ch, b, i, z0, z1) {
         if (((z / step) | 0) % 2 === 0) {
           const tops = rows.filter((_, si) => si > 0 && si % 2 === 0), t = tops[Math.floor(hash(z * 1.3) * tops.length)] || rows[rows.length - 2];
           const q = t[Math.floor(hash(z + 3) * t.length)];
-          if (hash(z + 5) < 0.75) b.add('ico', q.x + s * (0.3 + hash(z) * 1.2), q.y + 0.1, z, 0.9 + hash(z + 1) * 1.5, 0.6 + hash(z + 2) * 0.8, 0.9 + hash(z + 3) * 1.5, hash(z + 4) < 0.5 ? 0x6b7340 : 0x7c7a45, hash(z));
+          // real wild-olive scrub on the bench (trees.js); the old flat olive icosahedra read as green plastic lumps
+          if (hash(z + 5) < 0.75) {
+            if (b.veg) b.veg.tree('olive', q.x + s * (0.3 + hash(z) * 1.2), z, 0.3 + hash(z + 1) * 0.35, 0, q.y);
+            else b.add('ico', q.x + s * (0.3 + hash(z) * 1.2), q.y + 0.1, z, 0.9 + hash(z + 1) * 1.5, 0.6 + hash(z + 2) * 0.8, 0.9 + hash(z + 3) * 1.5, hash(z + 4) < 0.5 ? 0x6b7340 : 0x7c7a45, hash(z));
+          }
           const f = rows[0][Math.floor(hash(z + 8) * rows[0].length)];
           b.add('ico', f.x + s * hash(z + 9) * 1.4, f.y + 0.1, z + hash(z + 6) * 2, 0.5 + hash(z + 7) * 1.1, 0.4 + hash(z + 8) * 0.7, 0.5 + hash(z + 10) * 1.0, [0x9c8a76, 0xa7937c, 0x8a7a68, 0xb09a82][Math.floor(hash(z + 12) * 4)], hash(z + 2) * 6);
         }

@@ -1578,6 +1578,8 @@ export class World {
     this.routeGroup.traverse((m) => (m.frustumCulled = false));
   }
 
+  waterMat() { return getWaterMat(); } // [water] shared with road.js (canals)
+
   update(cam, force = false) {
     const camZ = cam.position.z;
     WATER_T.value = (performance.now() / 1000) % 3600; // [water] ripple clock

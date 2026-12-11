@@ -163,8 +163,19 @@ function smallBridges(world, b, lb, ch, i, z0, z1) {
       continue;
     }
     // water / dry bed under the bridge (the ground is dug out below the deck)
-    b.add('plane', 0, -0.16, zc, 800, 1, len + 40, WATER[over] || WATER.canal); // [integrate] default = canal colour
-    for (const dz of [-1, 1]) b.add('plane', 0, -0.12, zc + dz * (len / 2 + 14), 800, 1, 10, 0xb7a780);
+    // [water] a real-width channel (the bridge span is wider than the water): canals ~10-20 m, streams / nullahs
+    // narrower, dry beds sandy. Real water material, narrow sandy banks, 300 m either side of the road.
+    const realKm = (br.toKm - br.fromKm) * 1000; // real span, m (game is 1:10 along the road, 1:1 across)
+    const wet = over !== 'valley' && over !== 'drain';
+    const ww = Math.min(len - 6, Math.max(6, (over === 'canal' ? 0.7 : 0.45) * realKm * 0.1 * 10));
+    if (wet && world.waterMat) {
+      const wm = new THREE.Mesh(new THREE.PlaneGeometry(600, ww).rotateX(-Math.PI / 2), world.waterMat());
+      wm.position.set(0, -0.3, zc);
+      wm.frustumCulled = false;
+      ch.group.add(wm);
+      ch.owned.push({ dispose: () => wm.geometry.dispose() });
+    } else b.add('plane', 0, -0.3, zc, 600, 1, ww, wet ? WATER.canal : 0xa8987a);
+    for (const dz of [-1, 1]) b.add('plane', 0, -0.28, zc + dz * (ww / 2 + 1.6), 600, 1, 3.2, 0x9c8c6c); // banks
     for (let z = zc - len / 2 + 4; z < zc + len / 2; z += 9) for (const s of [-1, 1]) b.add('box', s * 6, -1.65, z, 1.2, 1.6, 1.2, 0x8f8b82); // piers: tops (-0.85) stay under the deck underside (-0.8); they used to poke 0.5 m out of the lanes
   }
 }

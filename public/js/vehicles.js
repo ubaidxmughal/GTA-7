@@ -322,6 +322,7 @@ export function makeVehicle(type, color) {
   const real = glbInstance(type);
   if (real) {
     // a real 3D model from public/models (same size & physics as the built-in one)
+    if (real.mirror) { real.obj.scale.x *= -1; v.mirrored = true; } // [rhd] Pakistan is right-hand drive: mirror left-hand-drive imports (plates are attached outside, so their text stays readable)
     model.add(real.obj);
     v.glb = real;
     v.wheels = real.wheels; // [wheels] rolling / steering wheels (wheels.js rollWheels)

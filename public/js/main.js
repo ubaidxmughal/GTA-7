@@ -1054,6 +1054,7 @@ function updateCamera(rdt, snap) {
     _pitchQ.setFromAxisAngle(_xAxis, Math.atan(S.camPitch));
     camera.quaternion.multiply(_pitchQ);
   }
+  People.PEOPLE_FLAGS.hidePlayerDriver = !!p && !p.isHorse && !S.spec && S.camMode !== 0 && !p.crashed; // [people] own driver hidden in first person / bumper view
   if (S.debugCam) fov = S.debugCam(camera, p) || fov; // dev hook: window.__m2.S.debugCam = (camera, player) => fov
   camera.fov += (fov - camera.fov) * (snap ? 1 : Math.min(1, rdt * 3));
   camera.filmOffset = 0;

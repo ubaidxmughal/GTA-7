@@ -224,22 +224,22 @@ export const createOfficer = ({ seed = 0, clip = 'stand_idle' } = {}) => createP
 
 // ---------------------------------------------------------------- vehicle seating
 // Per vehicle type: floor = height of the origin of a seated person above the ground (hip joint is 0.47 m above it),
-// seats are [x, z] hip positions in the vehicle's frame (+x right, -z forward). Cars of right-hand drive carry the
-// driver at +x; a few imported models are left-hand drive, so `drv` says where their steering wheel actually is.
+// seats are [x, z] hip positions in the vehicle's frame (+x right, -z forward). Pakistan is right-hand drive: the
+// driver sits at +x. Left-hand-drive imports are mirrored at load (models.json "mirror"), so every wheel is on the right.
 const SEATS = {
-  mehran: { floor: 0.14, s: 0.94, drv: [-0.3, -0.05], pas: [0.3, -0.05], rear: [[-0.3, 0.9], [0.3, 0.9]] },
-  alto: { floor: 0.16, s: 0.95, drv: [-0.3, -0.1], pas: [0.3, -0.1], rear: [[-0.3, 0.85], [0.3, 0.85]] },
-  cultus: { floor: 0.16, s: 0.96, drv: [-0.33, -0.1], pas: [0.33, -0.1], rear: [[-0.33, 0.9], [0.33, 0.9]] },
-  corolla: { floor: 0.17, s: 0.98, drv: [-0.36, -0.25], pas: [0.36, -0.25], rear: [[-0.36, 0.75], [0.36, 0.75]] },
-  civic: { floor: 0.15, s: 0.98, drv: [-0.36, -0.05], pas: [0.36, -0.05], rear: [[-0.36, 0.95], [0.36, 0.95]] },
-  city: { floor: 0.17, s: 0.98, drv: [-0.36, -0.05], pas: [0.36, -0.05], rear: [[-0.36, 0.9], [0.36, 0.9]] },
-  fortuner: { floor: 0.38, s: 1, drv: [-0.38, -0.1], pas: [0.38, -0.1], rear: [[-0.38, 0.85], [0.38, 0.85]] },
-  landcruiser: { floor: 0.42, s: 1, drv: [-0.4, -0.1], pas: [0.4, -0.1], rear: [[-0.4, 0.85], [0.4, 0.85]] },
-  hilux: { floor: 0.4, s: 1, drv: [-0.38, -0.3], pas: [0.38, -0.3], rear: [[-0.38, 0.5], [0.38, 0.5]] },
-  bolan: { floor: 0.45, s: 0.95, drv: [-0.3, -0.7], pas: [0.3, -0.7], rear: [] },
-  hiace: { floor: 0.5, s: 1, drv: [-0.4, -1.2], pas: [0.4, -1.2], rear: [[-0.4, 0.0], [0.4, 0.0], [-0.4, 1.1], [0.4, 1.1]] },
-  police: { floor: 0.17, s: 0.98, drv: [-0.36, -0.05], pas: [0.36, -0.05], rear: [] },
-  coach: { floor: 1.0, s: 1, drv: [-0.55, -4.6], pas: null, rear: [] },
+  mehran: { floor: 0.14, s: 0.94, drv: [0.3, -0.05], pas: [-0.3, -0.05], rear: [[-0.3, 0.9], [0.3, 0.9]] },
+  alto: { floor: 0.16, s: 0.95, drv: [0.3, -0.1], pas: [-0.3, -0.1], rear: [[-0.3, 0.85], [0.3, 0.85]] },
+  cultus: { floor: 0.16, s: 0.96, drv: [0.33, -0.1], pas: [-0.33, -0.1], rear: [[-0.33, 0.9], [0.33, 0.9]] },
+  corolla: { floor: 0.17, s: 0.98, drv: [0.36, -0.25], pas: [-0.36, -0.25], rear: [[-0.36, 0.75], [0.36, 0.75]] },
+  civic: { floor: 0.15, s: 0.98, drv: [0.36, -0.05], pas: [-0.36, -0.05], rear: [[-0.36, 0.95], [0.36, 0.95]] },
+  city: { floor: 0.17, s: 0.98, drv: [0.36, -0.05], pas: [-0.36, -0.05], rear: [[-0.36, 0.9], [0.36, 0.9]] },
+  fortuner: { floor: 0.38, s: 1, drv: [0.38, -0.1], pas: [-0.38, -0.1], rear: [[-0.38, 0.85], [0.38, 0.85]] },
+  landcruiser: { floor: 0.42, s: 1, drv: [0.4, -0.1], pas: [-0.4, -0.1], rear: [[-0.4, 0.85], [0.4, 0.85]] },
+  hilux: { floor: 0.4, s: 1, drv: [0.38, -0.3], pas: [-0.38, -0.3], rear: [[-0.38, 0.5], [0.38, 0.5]] },
+  bolan: { floor: 0.45, s: 0.95, drv: [0.3, -0.7], pas: [-0.3, -0.7], rear: [] },
+  hiace: { floor: 0.5, s: 1, drv: [0.4, -1.2], pas: [-0.4, -1.2], rear: [[-0.4, 0.0], [0.4, 0.0], [-0.4, 1.1], [0.4, 1.1]] },
+  police: { floor: 0.17, s: 0.98, drv: [0.36, -0.05], pas: [-0.36, -0.05], rear: [] },
+  coach: { floor: 1.0, s: 1, drv: [0.55, -4.6], pas: null, rear: [] },
   truck: { floor: 1.0, s: 1, drv: [0.55, -3.9], pas: [-0.5, -3.9], rear: [] },
   tanker: { floor: 1.0, s: 1, drv: [0.55, -4.3], pas: [-0.5, -4.3], rear: [] },
   tractor: { floor: 1.14, s: 1, drv: [0, -2.0], pas: null, rear: [] },
@@ -271,6 +271,9 @@ function occupantsFor(type, seed, opts) {
   return out;
 }
 
+// [people] set by main.js: in the first-person / bumper views the player's own seated driver is hidden (the cockpit
+// draws its own rigged arms); with right-hand drive he sits exactly where the cockpit camera is.
+export const PEOPLE_FLAGS = { hidePlayerDriver: false };
 const seated = new Map(); // view → { placements, parent, persons:[], built }
 
 // Vehicle: driver + passengers by type. view = makeVehicle() result (view.model is in the vehicle's ground frame).
@@ -304,6 +307,43 @@ export function unseatVehicle(view) {
   for (const p of s.persons) p.release();
   seated.delete(view);
 }
+// [people] headroom: a seated person's head top sits ~SEATED_TOP * scale above their origin. Cast a ray down through
+// the seat to find the roof (cached per car type + seat) and lower / shrink the occupant so the head stays under it.
+// Fixes heads poking through roofs (e.g. the player's Corolla: hip 0.64 m, roof 1.33 m inside).
+const SEATED_TOP = 1.3, HEAD_GAP = 0.07, _ray = new THREE.Raycaster(), _rv = new THREE.Vector3(), _down = new THREE.Vector3(0, -1, 0);
+const roofCache = new Map();
+function roofAbove(view, parent, x, z, minY, people) {
+  const key = (view.type || view.glbKey || '?') + ':' + x.toFixed(2) + ':' + z.toFixed(2);
+  if (roofCache.has(key)) return roofCache.get(key);
+  parent.updateMatrixWorld(true);
+  const meshes = [];
+  const skip = new Set(people);
+  const collect = (o) => {
+    if (skip.has(o)) return; // never the occupants themselves (their eyes / hair are plain meshes)
+    if (o.isMesh && !o.isSkinnedMesh && o.visible) meshes.push(o);
+    for (const c of o.children) collect(c);
+  };
+  collect(parent);
+  _ray.set(parent.localToWorld(_rv.set(x, 4, z)), _down);
+  let roof = null;
+  for (const h of _ray.intersectObjects(meshes, false)) {
+    const ly = parent.worldToLocal(h.point.clone()).y;
+    if (ly > minY) { roof = ly; break; } // first surface above the head line = the roof (open beds / bikes: none)
+  }
+  roofCache.set(key, roof);
+  return roof;
+}
+function fitHeadroom(view, s, o, p) {
+  const roof = roofAbove(view, s.parent, o.x, o.z, o.y + 0.9, [...s.persons, p]);
+  if (roof == null) return;
+  const room = roof - HEAD_GAP;
+  let y = o.y, sc = o.s || 1;
+  if (y + SEATED_TOP * sc <= room) return;
+  y = Math.max(o.y - 0.12, room - SEATED_TOP * sc); // sink into the cushion a little first (at most 12 cm)
+  if (y + SEATED_TOP * sc > room) sc = Math.max(0.82, (room - y) / SEATED_TOP); // then a smaller person
+  p.position.y = y;
+  p.scale.multiplyScalar(sc / (o.s || 1));
+}
 function fill(view, s) {
   for (const o of s.placements) {
     const kind = o.kind || pickKind({ role: o.role, gender: o.gender, seed: o.seed });
@@ -312,6 +352,7 @@ function fill(view, s) {
     if (!p) continue;
     p.scale.multiplyScalar(o.s || 1);
     placeSeated(p, s.parent, o);
+    if (o.x != null && o.z != null) fitHeadroom(view, s, o, p); // [people] keep heads under the roof
     p.userData.seatRole = o.role;
     p.userData.hideNear = s.driverHide;
     s.persons.push(p);
@@ -353,7 +394,7 @@ export function tick(camera, dt = 0.016) {
     const d = Math.hypot(e[12] - cx, e[14] - cz);
     p.dist = d;
     const dy = e[13] - camera.position.y;
-    const hide = d > (p.userData.cull || CAP.cull) || (d < 0.9 && Math.abs(dy) < 1 && p.userData.seatRole === 'driver' && p.userData.hideNear);
+    const hide = d > (p.userData.cull || CAP.cull) || (p.userData.seatRole === 'driver' && p.userData.hideNear && (PEOPLE_FLAGS.hidePlayerDriver || (d < 0.9 && Math.abs(dy) < 1)));
     if (p.visible === hide) p.visible = !hide;
     if (!hide && d < (p.userData.animRange || CAP.anim)) p.update(dt);
   }

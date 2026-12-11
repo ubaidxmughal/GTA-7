@@ -69,6 +69,7 @@ export function rollWheels(view, speed, dt, steer = 0, bent = 0) {
   R.v = speed;
   const d = (speed * dt) / R.r0;
   if (d) R.a = (R.a + (d > 0 ? Math.min(d, MAX_STEP) : Math.max(d, -MAX_STEP))) % TAU;
+  if (view.mirrored) (steer = -steer), (bent = -bent); // [rhd] the mirrored model's joints steer the other way
   R.st += (steer - R.st) * Math.min(1, dt * 9);
   if (Math.abs(R.st) < 1e-4) R.st = 0;
   if (R.lod && R.lod.getCurrentLevel() > 0 && !R.dirty && bent === R.bent) return; // far copy on screen

@@ -54,7 +54,7 @@ export async function loadModels(dimsOf, onProgress) {
         if (dim?.l && !cfg.asset) {
           // optional far copy (tools/optimize-models.mjs writes <key>_lod.glb): same frame, so it gets the same fit
           const lo = cfg.lod ? await loader.loadAsync('/models/' + cfg.lod).catch(() => null) : null;
-          GLB.set(key, prepare(gltf.scene, cfg, dim, lo?.scene));
+          GLB.set(key, Object.assign(prepare(gltf.scene, cfg, dim, lo?.scene), { mirror: !!cfg.mirror })); // [rhd] mirror: left-hand-drive model -> RHD
         }
         else ASSETS.set(key, prepareAsset(gltf, cfg, key));
       } catch (e) {
@@ -540,7 +540,7 @@ export function glbInstance(type) {
       if (o.userData.paint) paints.push(o);
     }
   });
-  return { obj, paints, wheels };
+  return { obj, paints, wheels, mirror: !!g.mirror }; // [rhd]
 }
 
 export function paintGlb(paints, color) {

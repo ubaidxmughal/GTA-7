@@ -747,9 +747,10 @@ export class World {
             float h2 = h21( vec2( lane * 2.1, id * 0.7 + 5.0 ) );
             float z0 = 1.5 + h1 * 12.0, len = 2.2 + h2 * 5.5;
             float ed = min( min( pz - z0, z0 + len - pz ), 1.72 - abs( aw - lc ) );
-            float inside = inLane * step( h0, 0.2 ) * smoothstep( -0.01, 0.01, ed );
-            float border = inside * ( 1.0 - smoothstep( 0.0, 0.07, ed ) );
-            surf *= mix( 1.0, 0.9 - 0.04 * h1, inside ) * ( 1.0 - 0.18 * border );
+            // rare (1 lane-cell in 16), soft-edged and only slightly darker: at 1 in 5 with hard outlines they read as boxes
+            float inside = inLane * step( h0, 0.06 ) * smoothstep( -0.05, 0.25, ed + 0.12 * vnoise1( wz * 0.9 + wx * 1.7 ) );
+            float border = inside * ( 1.0 - smoothstep( 0.0, 0.05, ed ) );
+            surf *= mix( 1.0, 0.95 - 0.02 * h1, inside ) * ( 1.0 - 0.06 * border );
           }
           // hairline sealed cracks (two layers with different cell sizes)
           float crk = 0.0;

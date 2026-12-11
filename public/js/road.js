@@ -161,7 +161,7 @@ function smallBridges(world, b, lb, ch, i, z0, z1) {
     // water / dry bed under the bridge (the ground is dug out below the deck)
     b.add('plane', 0, -0.16, zc, 800, 1, len + 40, WATER[over] || WATER.canal); // [integrate] default = canal colour
     for (const dz of [-1, 1]) b.add('plane', 0, -0.12, zc + dz * (len / 2 + 14), 800, 1, 10, 0xb7a780);
-    for (let z = zc - len / 2 + 4; z < zc + len / 2; z += 9) for (const s of [-1, 1]) b.add('box', s * 6, -0.3, z, 1.2, 1.6, 1.2, 0x8f8b82); // piers
+    for (let z = zc - len / 2 + 4; z < zc + len / 2; z += 9) for (const s of [-1, 1]) b.add('box', s * 6, -1.65, z, 1.2, 1.6, 1.2, 0x8f8b82); // piers: tops (-0.85) stay under the deck underside (-0.8); they used to poke 0.5 m out of the lanes
   }
 }
 

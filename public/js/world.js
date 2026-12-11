@@ -12,7 +12,7 @@ import { railGapExtra, blocked as restBlocked, treeSpots as restTreeSpots } from
 import { bldInit, bldChunk, bldDisposed, bldUpdate, bldBlocked, bldBandBlocked } from './buildings.js'; // [buildings]
 import { Terrain, GROUND_CUT_GLSL } from './terrain.js'; // real-DEM mountains (Salt Range, Potohar, Margalla)
 import {
-  KM, PLACES, RIVERS, SERVICE, POLICE_POSTS, WEATHER, LINE_X, LANE_X, RAIL_X, ROAD_HALF, MEDIAN_HALF,
+  KM, PLACES, RIVERS, SERVICE, POLICE_POSTS, WEATHER, limitFor, LINE_X, LANE_X, RAIL_X, ROAD_HALF, MEDIAN_HALF,
   regionAt, kmToZ, ROUTE_KM, // [road]
 } from './config.js';
 
@@ -1001,6 +1001,31 @@ export class World {
     });
   }
 
+  // [road] Salt Range split limit: two roundels on one white board, cars (light) left, trucks & buses (heavy) right
+  _dualSpeedTex(light, heavy) {
+    return this._cached('speed2_' + light + '_' + heavy, 512, 340, (g, W, H) => {
+      g.fillStyle = '#f4f4f0';
+      g.fillRect(0, 0, W, H);
+      g.strokeStyle = '#111';
+      g.lineWidth = 8;
+      g.strokeRect(6, 6, W - 12, H - 12);
+      const ring = (cx, v) => {
+        g.fillStyle = '#fff';
+        g.beginPath(); g.arc(cx, 132, 104, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = '#d0141e'; g.lineWidth = 22;
+        g.beginPath(); g.arc(cx, 132, 92, 0, Math.PI * 2); g.stroke();
+        g.fillStyle = '#111'; g.textBaseline = 'middle';
+        fit(g, String(v), cx, 136, 130, 92, FONT, 'bold', 'center');
+      };
+      ring(W * 0.26, light);
+      ring(W * 0.74, heavy);
+      g.fillStyle = '#111';
+      g.textBaseline = 'middle';
+      fit(g, 'CARS', W * 0.26, 286, 200, 44, FONT, 'bold', 'center');
+      fit(g, 'TRUCKS · BUSES', W * 0.74, 286, 230, 38, FONT, 'bold', 'center');
+    });
+  }
+
   _speedTex(v = 120) { // [road] limit from the real profile
     return this._cached('speed' + v, 256, 256, (g, W, H) => {
       g.clearRect(0, 0, W, H);
@@ -1358,7 +1383,9 @@ export class World {
     if (i > 0 && i % 15 === 7 && !nearPlace(1)) {
       const x = -RAIL_X - 1.3;
       b.add('box', x, 1.4, z0 - 30, 0.1, 2.8, 0.1, C.galv);
-      this._signMesh(ch, this._speedTex(this.road?.speedAt(i + 0.3) ?? 120), x, 3.2, z0 - 29.93, 1.5, 1.5, 0, false, true);
+      const lim = this.road?.speedAt(i + 0.3) ?? 120;
+      if (lim < 120 && limitFor(i + 0.3, false, lim) !== limitFor(i + 0.3, true, lim)) this._signMesh(ch, this._dualSpeedTex(limitFor(i + 0.3, false, lim), limitFor(i + 0.3, true, lim)), x, 3.2, z0 - 29.93, 2.3, 1.53); // [road] split limit
+      else this._signMesh(ch, this._speedTex(lim), x, 3.2, z0 - 29.93, 1.5, 1.5, 0, false, true);
     }
 
     if (!b.empty) {

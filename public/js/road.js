@@ -3,7 +3,7 @@
 // Everything is cosmetic & client-local (the deterministic traffic sim is untouched). Called from World._buildChunk.
 import * as THREE from 'three';
 import { bend } from './bend.js';
-import { KM, RAIL_X, LINE_X, RIVERS, PLACES, kmToZ } from './config.js';
+import { KM, RAIL_X, LINE_X, RIVERS, PLACES, kmToZ, limitFor } from './config.js';
 import { areaAt as restAreaAt } from './restlayout.js'; // [rest]
 
 // hScale / vScale of the visual bend (1 = real curve radius / real grade). Tuned by eye at 1:10 compression.
@@ -190,12 +190,17 @@ export function roadChunk(world, b, lb, ch, i, z0, z1) {
       b.add('box', -RAIL_X - 1.4, 0.9, z, 0.1, 1.8, 0.1, 0x9aa0a6);
       world._signMesh(ch, chevronTex(world, right), -RAIL_X - 1.4, 2.1, z + 0.08, 0.9, 1.7);
     }
-    // speed-limit zone (Salt Range 40 km/h): a sign every km inside and at both ends
+    // speed-limit zone (Salt Range: 80 cars / 40 trucks & buses): a sign every km inside and at both ends
     const v0 = rp.speedAt(i + 0.2), v1 = rp.speedAt(i + 0.8);
     if (v0 !== 120 || v1 !== 120) {
-      const v = v1 === 120 ? 120 : 40;
-      b.add('box', -RAIL_X - 1.3, 1.4, z0 - 20, 0.1, 2.8, 0.1, 0x9aa0a6);
-      world._signMesh(ch, world._speedTex(v), -RAIL_X - 1.3, 3.2, z0 - 19.93, 1.5, 1.5, 0, false, true);
+      const km = i + 0.8;
+      if (v1 === 120) {
+        b.add('box', -RAIL_X - 1.3, 1.4, z0 - 20, 0.1, 2.8, 0.1, 0x9aa0a6);
+        world._signMesh(ch, world._speedTex(120), -RAIL_X - 1.3, 3.2, z0 - 19.93, 1.5, 1.5, 0, false, true);
+      } else {
+        for (const dx of [-0.8, 0.8]) b.add('box', -RAIL_X - 1.3 + dx, 1.2, z0 - 20, 0.1, 2.4, 0.1, 0x9aa0a6);
+        world._signMesh(ch, world._dualSpeedTex(limitFor(km, false, v1), limitFor(km, true, v1)), -RAIL_X - 1.3, 3.1, z0 - 19.93, 2.3, 1.53);
+      }
     }
     smallBridges(world, b, lb, ch, i, z0, z1);
   }

@@ -1,6 +1,6 @@
 // M2 Motorway Rush — game orchestration: modes, race loop, collisions, scoring, camera, HUD, network.
 import * as THREE from 'three';
-import { LANE_X, PLACES, SERVICE, ROUTES, WEATHER, PLAYER_VEHICLES, PRE_TIME, clamp, kmToZ, zToKm, curveAt, roadBend } from './config.js';
+import { LANE_X, PLACES, SERVICE, ROUTES, WEATHER, PLAYER_VEHICLES, PRE_TIME, clamp, kmToZ, zToKm, curveAt, roadBend, limitFor } from './config.js';
 import { loadRoadProfile } from '../assets/road/roadProfile.js'; // [road]
 import { ROAD_BEND } from './road.js'; // [road]
 import { curveU, PU, setRoadElevation, updateElevCam, elevSlope } from './bend.js'; // [elev]
@@ -1258,7 +1258,7 @@ showMenu();
   try {
     const rp = await loadRoadProfile('assets/road/m2_profile.json');
     world.road = rp;
-    { const dl = police.speedLimit; police.speedLimit = (km) => Math.min(dl(km), rp.speedAt(km) || 120); } // [police] real posted limits (toll/service-area limits kept)
+    { const dl = police.speedLimit; police.speedLimit = (km) => Math.min(dl(km), limitFor(km, false, rp.speedAt(km) || 120)); } // [police] real posted limits (toll/service-area limits kept); light-vehicle limit in the Salt Range
     // [elev] real road height (SRTM) lifts the world in the bend shader; the old fake vertical parabola is switched off
     setRoadElevation(Float32Array.from(rp.data.elev), (rp.data.stepM / 1000) * 100);
     roadBend.fn = (km) => [rp.bendAt(km, ROAD_BEND.h, 0)[0], 0];

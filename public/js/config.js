@@ -58,15 +58,22 @@ export const RIVERS = [
 // [road] Real service areas (both sides). realKm = OpenStreetMap position; km differs only where the real one sits
 // inside an interchange's ramps (the game's 1:10 ramps are 4 km long), so it is moved just clear of them.
 export const SERVICE = [
-  { km: 48.14, name: 'Hiran Minar Service Area', ur: 'ہرن مینار سروس ایریا' },
   { km: 79.6, realKm: 79.86, name: 'Sukheki Service Area', ur: 'سُکھیکی سروس ایریا' },
-  { km: 96.63, name: 'Pindi Bhattian Service Area', ur: 'پنڈی بھٹیاں سروس ایریا' },
   { km: 122.3, realKm: 124.35, name: 'Sial Mor Service Area', ur: 'سیال موڑ سروس ایریا' },
   { km: 183.0, realKm: 184.86, name: 'Bhera Service Area', ur: 'بھیرہ سروس ایریا' },
   { km: 232.1, realKm: 229.08, name: 'Kallar Kahar Service Area', ur: 'کلر کہار سروس ایریا' },
-  { km: 243.96, name: 'Balkasar Service Area', ur: 'بلکسر سروس ایریا' },
   { km: 304.5, realKm: 303.04, name: 'Chakri Service Area', ur: 'چکری سروس ایریا' },
 ];
+// The 5 real M-2 service areas (each has a northbound and a southbound side). Hiran Minar, Pindi Bhattian and
+// Balkasar are interchanges, not service areas (Wikipedia M-2 article / FWO), so they were removed 2026-12.
+// [road] Salt Range descent zone: OpenStreetMap tags 40 km/h over km 209.02-218.76; on the road it is posted 80 for
+// cars and 40 for heavy vehicles (trucks, tankers, buses, tractors).
+export const SALT_LIMIT = { fromKm: 209.02, toKm: 218.76, light: 80, heavy: 40 };
+/** posted limit (km/h) at real km for a light or heavy vehicle; base = the profile's limit (120 default) */
+export function limitFor(km, heavy, base = 120) {
+  if (km >= SALT_LIMIT.fromKm && km < SALT_LIMIT.toKm) return heavy ? SALT_LIMIT.heavy : SALT_LIMIT.light;
+  return base;
+}
 // [road] Motorway Police posts on the northbound verge (208.9 = the real Salt Range check point); clear of ramps & bridges
 export const POLICE_POSTS = [45, 112, 175, 208.9, 268, 320];
 

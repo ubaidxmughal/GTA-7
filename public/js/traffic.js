@@ -10,7 +10,7 @@
 //    closed-form (also deterministic).
 import { setPlateSeed } from './plates.js'; // [plates]
 import { hash3 } from './rng.js';
-import { KM, LANE_X, ONC_X, LANE_SPEED, MEDIAN_HALF, RAIL_X, PLACES } from './config.js';
+import { KM, LANE_X, ONC_X, LANE_SPEED, MEDIAN_HALF, RAIL_X, PLACES, SALT_LIMIT } from './config.js';
 import { MODELS, makeVehicle, makeCart, makeDog, DOG_COLORS, paintVehicle, charVehicle } from './vehicles.js';
 import * as THREE from 'three';
 import { bend } from './bend.js';
@@ -52,6 +52,8 @@ const SPEC = {
 const TYPES = Object.keys(SPEC);
 const TI = Object.fromEntries(TYPES.map((t, i) => [t, i]));
 const BIG = new Set(['truck', 'tanker', 'coach', 'tractor']);
+const SALT_P0 = SALT_LIMIT.fromKm * KM, SALT_P1 = SALT_LIMIT.toKm * KM; // [road] P = game m along the route
+const SALT_V_LIGHT = SALT_LIMIT.light / 3.6, SALT_V_HEAVY = SALT_LIMIT.heavy / 3.6;
 const LANE_MIX = [
   [['truck', 16], ['tanker', 5], ['coach', 6], ['bolan', 8], ['mehran', 12], ['alto', 7], ['hiace', 7], ['hilux', 7], ['cultus', 5], ['tractor', 1.5]],
   [['corolla', 14], ['city', 10], ['civic', 7], ['mehran', 8], ['alto', 8], ['cultus', 8], ['hiace', 5], ['coach', 5], ['hilux', 6], ['fortuner', 6], ['police', 2], ['truck', 4]],
@@ -189,7 +191,11 @@ class Sim {
   }
 
   _idm(i, gap, vl) {
-    const v = this.V[i], r = v / this.V0[i], r2 = r * r;
+    // [road] Salt Range zone: 80 km/h for cars, 40 for heavy vehicles (same on every client: position + type only)
+    let v0 = this.V0[i];
+    const pz = this.P[i];
+    if (pz > SALT_P0 && pz < SALT_P1) { const cap = BIG.has(TYPES[this.TYPE[i]]) ? SALT_V_HEAVY : SALT_V_LIGHT; if (cap < v0) v0 = cap; }
+    const v = this.V[i], r = v / v0, r2 = r * r;
     const free = 1 - r2 * r2;
     if (gap === Infinity) return this.A[i] * free;
     const s = gap > 0.2 ? gap : 0.2;

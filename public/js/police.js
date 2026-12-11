@@ -1070,13 +1070,13 @@ export class Police {
     // the player's car: steer to the shoulder and stop
     if (P.phase === 'stop') {
       const dx = tx - p.x;
-      this.holdInput = { throttle: p.speed < 3 && Math.abs(dx) > 0.6 ? 0.35 : 0, brake: p.speed > 3 || Math.abs(dx) < 0.6 ? 1 : 0, steer: clamp(dx * 0.8, -1, 1), nitro: false, horn: false };
+      this.holdInput = { throttle: p.speed < 3 && Math.abs(dx) > 0.6 ? 0.35 : 0, brake: p.speed > 3 || Math.abs(dx) < 0.6 ? 1 : 0, steer: clamp(dx * 0.8, -1, 1), nitro: false, horn: false, hold: true };
       if ((p.speed < 0.3 && Math.abs(dx) < 0.7) || P.t > 9) {
         P.phase = 'walk';
         P.t = 0;
         P.stopZ = p.z;
       }
-    } else this.holdInput = { throttle: 0, brake: 1, steer: 0, nitro: false, horn: false };
+    } else this.holdInput = { throttle: 0, brake: 1, steer: 0, nitro: false, horn: false, hold: true };
     // the patrol car: glide in behind, lights on
     const cz = (P.stopZ ?? p.z) + p.hl + c.hl + 2.4, cx = tx;
     c.speed = P.phase === 'stop' ? Math.max(0, p.speed) : 0;
@@ -1096,7 +1096,7 @@ export class Police {
       if (len < 0.05) return true;
       const step = Math.min(len, speed * dt);
       o.position.addScaledVector(d.normalize(), step);
-      o.rotation.y = Math.atan2(d.x, d.z);
+      o.rotation.y = Math.atan2(-d.x, -d.z); // the people models face -z
       return len - step < 0.05;
     };
     o.update(dt);
@@ -1110,7 +1110,7 @@ export class Police {
         P.phase = 'write';
         P.t = 0;
         o.play('stand_idle');
-        o.rotation.y = -Math.PI / 2; // facing the driver's window (-x)
+        o.rotation.y = Math.PI / 2; // facing the driver's window (-x; the people models face -z)
         this.say('Assalam-o-Alaikum. Licence please. You were going quite fast, sir.', 'السلام علیکم۔ لائسنس دکھائیں۔ آپ کافی تیز جا رہے تھے۔');
         this.showChallan(true);
       }

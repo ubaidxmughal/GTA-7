@@ -567,7 +567,7 @@ function updateRace(dt, rdt, scale) {
       }
       if (police.holdInput) inp = police.holdInput; // [police] busted: the car is held
       inp = fuel.filter(inp); // [rest] no fuel = no throttle
-      if (S.restHold) inp = { throttle: 0, brake: 1, steer: 0, nitro: false, horn: false }; // [rest] stopped at the pump
+      if (S.restHold) inp = { throttle: 0, brake: 1, steer: 0, nitro: false, horn: false, hold: true }; // [rest] stopped at the pump (hold: no reverse)
       p.update(dt, inp, cx);
       fuel.update(dt, p, inp, hud); // [rest]
       S.inp = inp;

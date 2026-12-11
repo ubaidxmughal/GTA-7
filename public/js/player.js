@@ -198,15 +198,19 @@ export class Player {
       if (v < -0.3) a += s.brake * inp.throttle; // throttle while reversing = brake first
       else a += s.accel * dmAcc * (nitroOn ? s.nitroBoost : 1) * Math.max(0, 1 - Math.pow(Math.max(0, v) / top, 2.2)) * inp.throttle;
     }
+    // stopped: keep holding brake for half a second to engage reverse (never when the game holds the car: pump, police)
+    this.revT = inp.brake > 0 && !inp.hold && v <= 0.3 ? (this.revT || 0) + dt : 0;
     if (inp.brake > 0) {
       if (v > 0.3) a -= s.brake * inp.brake;
-      else a -= s.accel * 0.6 * inp.brake * Math.max(0, 1 - Math.pow(-v / REV_MAX, 2)); // stopped: brake = reverse
+      else if (this.revT > 0.5 || v < -0.3) a -= s.accel * 0.6 * inp.brake * Math.max(0, 1 - Math.pow(-v / REV_MAX, 2));
+      else if (v > 0) a -= s.brake * inp.brake;
     }
     a -= Math.sign(v) * (0.25 + v * v * 0.00012);
     if (this.slopeAt) a -= 9.81 * this.slopeAt(this.z) * Math.cos(this.yaw); // [elev] (service areas are level: slope ~ road's)
     if (!inp.throttle && !inp.brake && Math.abs(v) < 0.4) (v = 0), (a = 0);
     v += a * dt;
     if (fwd && v < 0 && !(inp.brake > 0)) v = 0; // coasting never turns into reversing
+    if (v < 0 && v > -0.3 && !(this.revT > 0.5)) v = 0; // braking to a stop stops (no creep back)
     this.accel = a;
     // steering: big lock at walking pace, little at speed (stable on the slip road)
     const wb = this.isBike || this.isHorse ? 1.4 : Math.max(2.2, this.hl * 1.25);

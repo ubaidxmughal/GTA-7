@@ -66,6 +66,26 @@ export const SERVICE = [
 ];
 // The 5 real M-2 service areas (each has a northbound and a southbound side). Hiran Minar, Pindi Bhattian and
 // Balkasar are interchanges, not service areas (Wikipedia M-2 article / FWO), so they were removed 2026-12.
+// [shops] Food-court tenants per service area, from news / listings found 2026-12 (PFA raids 2025-26, foodies.pk,
+// Tripadvisor; Wikipedia: rest areas run by FWO's "Bake & Bite"). Brand names are shown as plain text signs (no logos);
+// swap them here for generic names before any commercial release. bg/fg = fascia colours.
+export const SHOP_STYLES = {
+  kfc: { name: 'KFC', ur: 'کے ایف سی', bg: '#c8102e', fg: '#ffffff' },
+  hardees: { name: "Hardee's", ur: 'ہارڈیز', bg: '#ffffff', fg: '#d4202c' },
+  mcd: { name: "McDonald's", ur: 'میکڈونلڈز', bg: '#da291c', fg: '#ffc72c' },
+  bakebite: { name: 'Bake & Bite', ur: 'بیک اینڈ بائٹ', bg: '#2e5d34', fg: '#ffffff' },
+  tuck: { name: 'Tuck Shop', ur: 'جنرل سٹور', bg: '#1d3f7a', fg: '#ffffff' },
+  chai: { name: 'Chai Dhaba', ur: 'چائے ڈھابہ', bg: '#7a3b12', fg: '#ffd9a0' },
+  sweets: { name: 'Sweets & Spice', ur: 'سویٹس اینڈ سپائس', bg: '#f2e6c8', fg: '#8a1c1c' },
+  bheera: { name: 'Bheera di Than', ur: 'بھیرہ دی تھاں', bg: '#5a1a10', fg: '#ffd36a' },
+};
+export const SHOPS = {
+  'Sukheki Service Area': ['kfc', 'hardees', 'bakebite', 'tuck', 'chai'],
+  'Sial Mor Service Area': ['kfc', 'sweets', 'bakebite', 'tuck', 'chai'],
+  'Bhera Service Area': ['mcd', 'kfc', 'hardees', 'bheera', 'bakebite', 'tuck'],
+  'Kallar Kahar Service Area': ['kfc', 'bakebite', 'tuck', 'chai'],
+  'Chakri Service Area': ['bakebite', 'tuck', 'chai'],
+};
 // [road] Salt Range descent zone: OpenStreetMap tags 40 km/h over km 209.02-218.76; on the road it is posted 80 for
 // cars and 40 for heavy vehicles (trucks, tankers, buses, tractors).
 export const SALT_LIMIT = { fromKm: 209.02, toKm: 218.76, light: 80, heavy: 40 };

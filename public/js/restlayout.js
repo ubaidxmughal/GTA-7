@@ -20,6 +20,7 @@ export const PIECES = [
   { name: 'entry-slip', u0: -135, u1: -38, f: (u) => { const t = sm((u + 130) / 90), c = 2.1 + 20 * t, h = 2.1 + 1.5 * t; return [c - h, c + h]; } },
   { name: 'forecourt', u0: -50, u1: 104, f: () => [12, 62] },
   { name: 'yard', u0: 56, u1: 94, f: () => [60, 88] }, // mosque yard
+  { name: 'plaza', u0: -50, u1: 58, f: () => [60, 84] }, // [shops] food-court plaza behind the forecourt
   { name: 'exit-slip', u0: 98, u1: 190, f: (u) => { const t = sm(1 - (u - 100) / 90), c = 2.1 + 20 * t, h = 2.1 + 1.5 * t; return [c - h, c + h]; } },
   { name: 'exit-lane', u0: 185, u1: 350, f: (u) => [0, LANE_W * (1 - sm((u - 300) / 50))] },
 ];

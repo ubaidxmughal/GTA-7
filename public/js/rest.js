@@ -120,6 +120,48 @@ let lineMat = null;
 const getLine = () => (lineMat ||= bend(new THREE.MeshLambertMaterial({ color: 0xd8d8d0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), null, 'restline'));
 let kerbMat = null;
 const getKerb = () => (kerbMat ||= bend(new THREE.MeshLambertMaterial({ color: 0x8c8a84, side: THREE.DoubleSide }), null, 'restkerb'));
+// [shops] food-court materials (shared); glass and fascias glow at night through EMISSIVE
+const courtMats = {};
+function getCourtMat(k) {
+  if (courtMats[k]) return courtMats[k];
+  const spec = {
+    wall: { color: 0xe8e0d0, roughness: 0.9 },
+    trim: { color: 0x8c8f94, roughness: 0.5, metalness: 0.4 },
+    roof: { color: 0xd9d4c8, roughness: 0.85 },
+    paving: { color: 0xb8b0a2, roughness: 0.95 },
+    glass: { color: 0x1d2a36, roughness: 0.08, metalness: 0.6, emissive: 0xffd9a0, emissiveIntensity: 0.6 },
+    door: { color: 0x3a3f45, roughness: 0.4, metalness: 0.5 },
+    chair: { color: 0x9a3b1f, roughness: 0.7 },
+  }[k];
+  const m = bend(new THREE.MeshStandardMaterial({ ...spec, side: k === 'glass' ? THREE.DoubleSide : THREE.FrontSide }), null, 'court_' + k);
+  if (spec.emissive) {
+    EMISSIVE.push({ m, base: m.emissiveIntensity });
+    m.emissiveIntensity *= NIGHT_K;
+  }
+  return (courtMats[k] = m);
+}
+const umbMats = {};
+const getUmbrellaMat = (col) => (umbMats[col] ||= bend(new THREE.MeshLambertMaterial({ color: col === '#ffffff' ? 0xd4202c : col, side: THREE.DoubleSide }), null, 'court_umb'));
+const fasciaMats = {};
+function getFasciaMat(key, st) {
+  if (fasciaMats[key]) return fasciaMats[key];
+  const tex = canvasTex(1024, 140, (g, W, H) => {
+    g.fillStyle = st.bg;
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = st.fg;
+    g.textBaseline = 'middle';
+    g.textAlign = 'left';
+    g.font = `bold 84px ${SIGN_FONT}`;
+    g.fillText(st.name, 40, H / 2 + 4);
+    g.textAlign = 'right';
+    g.font = `normal 54px ${URDU_FONT}`;
+    g.fillText(st.ur || '', W - 40, H / 2);
+  });
+  const m = bend(new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.9, roughness: 0.6 }), null, 'court_fascia');
+  EMISSIVE.push({ m, base: m.emissiveIntensity });
+  m.emissiveIntensity *= NIGHT_K;
+  return (fasciaMats[key] = m);
+}
 let metalMat = null;
 const getMetal = () => (metalMat ||= bend(new THREE.MeshLambertMaterial({ color: 0x9aa0a4 }), null, 'restmetal'));
 let woodMat = null;
@@ -542,10 +584,64 @@ class Area {
         bed.traverse((o) => (o.frustumCulled = false));
         g.add(bed);
       }
+      this._foodCourt(); // [shops] real tenants
       await this._parking(put);
     } catch (e) {
       console.warn('[rest] model load failed', e);
     }
+  }
+
+  // [shops] food court behind the forecourt: one long single-storey block, a shopfront per real tenant (config SHOPS),
+  // a covered walkway with pillars, glass fronts lit at night, and tables with umbrellas on the plaza.
+  _foodCourt() {
+    const g = this.group;
+    const list = CFG.SHOPS?.[this.a.name] || ['bakebite', 'tuck', 'chai'];
+    const BAY = 13, V0 = 68, DEPTH = 12, H = 5.2;
+    const len = list.length * BAY, u0 = -44, u1 = u0 + len;
+    const add = (geo, mat, x, y, z, ry = 0) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      m.rotation.y = ry;
+      m.frustumCulled = false;
+      g.add(m);
+      return m;
+    };
+    const wall = getCourtMat('wall'), trim = getCourtMat('trim'), roofM = getCourtMat('roof');
+    const uc = (u0 + u1) / 2, xBack = this.X(V0 + DEPTH / 2);
+    // block: back + roof + side walls; the front is glass bays
+    add(new THREE.BoxGeometry(DEPTH, H, len), wall, xBack, H / 2, -uc);
+    add(new THREE.BoxGeometry(DEPTH + 4.2, 0.35, len + 1.2), roofM, this.X(V0 + DEPTH / 2 - 2.1), H + 0.15, -uc); // roof slab over the walkway
+    add(new THREE.BoxGeometry(DEPTH + 4.2, 0.9, 0.3), trim, this.X(V0 + DEPTH / 2 - 2.1), H + 0.6, -u0 + 0.6); // parapet ends
+    add(new THREE.BoxGeometry(DEPTH + 4.2, 0.9, 0.3), trim, this.X(V0 + DEPTH / 2 - 2.1), H + 0.6, -u1 - 0.6);
+    add(new THREE.BoxGeometry(0.3, 0.9, len + 1.2), trim, this.X(V0 - 4.2), H + 0.6, -uc); // front parapet
+    // walkway pillars + kerb
+    for (let u = u0; u <= u1 + 0.01; u += BAY / 2) add(new THREE.BoxGeometry(0.35, H, 0.35), trim, this.X(V0 - 3.9), H / 2, -u);
+    add(new THREE.BoxGeometry(4.2, 0.15, len + 1.2), getCourtMat('paving'), this.X(V0 - 2.1), 0.075, -uc);
+    this.solids.push({ x0: this.X(V0 + DEPTH) - 0.3, x1: this.X(V0 - 4.2) + 0.3, z0: -u1 - 0.8, z1: -u0 + 0.8 }); // building + walkway
+    const glass = getCourtMat('glass');
+    list.forEach((key, k) => {
+      const st = CFG.SHOP_STYLES[key];
+      if (!st) return;
+      const ub = u0 + k * BAY + BAY / 2, x = this.X(V0) + 0.08; // in front of the wall face (X(V0)): no z-fighting
+      // fascia board facing the forecourt (+x)
+      add(new THREE.PlaneGeometry(BAY - 1.4, 1.5), getFasciaMat(key, st), x + 0.04, H - 1.15, -ub, Math.PI / 2);
+      // glass shopfront + door frame
+      add(new THREE.PlaneGeometry(BAY - 1.6, 3.1), glass, x, 1.75, -ub, Math.PI / 2);
+      add(new THREE.BoxGeometry(0.12, 3.2, 0.12), trim, x + 0.05, 1.6, -(ub - BAY / 2 + 0.7));
+      add(new THREE.BoxGeometry(0.12, 2.4, 1.8), getCourtMat('door'), x + 0.04, 1.2, -ub, 0);
+      // a few tables with umbrellas on the plaza in front
+      for (const du of [-3.2, 3.2]) {
+        const tx = this.X(V0 - 7.5), tz = -(ub + du);
+        add(new THREE.CylinderGeometry(0.45, 0.45, 0.05, 12), trim, tx, 0.76, tz);
+        add(new THREE.CylinderGeometry(0.04, 0.04, 2.3, 6), trim, tx, 1.15, tz);
+        add(new THREE.ConeGeometry(1.5, 0.55, 8), getUmbrellaMat(st.bg), tx, 2.35, tz);
+        for (const [cx, cz] of [[0.85, 0], [-0.85, 0], [0, 0.85], [0, -0.85]]) add(new THREE.BoxGeometry(0.42, 0.45, 0.42), getCourtMat('chair'), tx + cx, 0.23, tz + cz);
+      }
+    });
+    // big roof sign
+    add(new THREE.PlaneGeometry(14, 2.2), getFasciaMat('court', { name: 'FOOD COURT', ur: 'فوڈ کورٹ', bg: '#0b4f96', fg: '#ffffff' }), this.X(V0 - 4.2) + 0.2, H + 2.2, -uc, Math.PI / 2);
+    add(new THREE.BoxGeometry(0.2, 1.4, 0.2), trim, this.X(V0 - 4.1), H + 0.9, -uc + 5);
+    add(new THREE.BoxGeometry(0.2, 1.4, 0.2), trim, this.X(V0 - 4.1), H + 0.9, -uc - 5);
   }
 
   async _parking(put) {

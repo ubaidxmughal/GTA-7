@@ -396,6 +396,6 @@ export function tick(camera, dt = 0.016) {
     const dy = e[13] - camera.position.y;
     const hide = d > (p.userData.cull || CAP.cull) || (p.userData.seatRole === 'driver' && p.userData.hideNear && (PEOPLE_FLAGS.hidePlayerDriver || (d < 0.9 && Math.abs(dy) < 1)));
     if (p.visible === hide) p.visible = !hide;
-    if (!hide && d < (p.userData.animRange || CAP.anim)) p.update(dt);
+    if (!hide && d < (p.userData.animRange ?? CAP.anim)) p.update(dt); // animRange 0 = driven by its owner (cockpit arms, bike rider): `||` re-ran the clip over their IK
   }
 }

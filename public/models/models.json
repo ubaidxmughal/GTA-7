@@ -18,5 +18,7 @@
   "donkey": {"file": "donkey.glb"},
   "horse": {"file": "horse.glb", "clips": {"idle": "Take 001@17.2-24.764", "walk": "Take 001@3.1-4.466", "run": "Take 001@0-0.666"}, "speeds": {"walk": 1.4, "run": 4.6}},
   "tanker": {"file": "tanker.glb", "rotateY": 90, "paint": ["Body"], "lod": "tanker_lod.glb"},
-  "truck": {"file": "truck.glb", "lod": "truck_lod.glb"}
+  "truck": {"file": "truck.glb", "lod": "truck_lod.glb"},
+  "bike1000": {"file": "bike1000.glb", "lod": "bike1000_lod.glb"},
+  "bike70": {"file": "bike70.glb", "lod": "bike70_lod.glb"}
 }

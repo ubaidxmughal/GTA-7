@@ -7,6 +7,7 @@ import { tunedSpec, applyLooks, showLooks } from './tuning.js';
 import { RigidCar } from './crashsim.js'; // [damage]
 import { applyBeam, flatTexture } from './headlight.js'; // [integrate]
 import { rollWheels, steerAngle } from './wheels.js'; // [wheels]
+import { BikeRider } from './bikerider.js'; // [bikes]
 
 // [free] x where the player leaves / rejoins lane-mode driving at a service area (the hard shoulder edge is -16.5)
 const FREE_ENTER_X = -21.5, FREE_EXIT_X = -20.5; // past the 4.2 m deceleration lane (x -16.5..-20.7)
@@ -16,11 +17,19 @@ const GEARS = { car: [0, 0.17, 0.32, 0.47, 0.62, 0.8, 1.02], bike: [0, 0.2, 0.38
 // Rider sits in a pivot at chest height so it tumbles naturally when thrown
 export function createRiderPivot(view, sport, color) {
   const pivot = new THREE.Group();
-  const model = makeRider(sport, color);
+  const model = makeRider(sport, color); // box rider: fallback until the rigged people have loaded
   model.position.y = -1.2;
   pivot.add(model);
   pivot.position.y = 1.2;
   view.model.add(pivot);
+  // [bikes] real rigged rider with a helmet, hands on the grips and feet on the pegs (bikerider.js)
+  const rider = new BikeRider(pivot, sport ? 'bike1000' : 'bike70', (view.type?.length || 0) * 97 + 13, color);
+  rider.setBox(model);
+  view.rider = rider;
+  view.tick = (dt, speed, st) => {
+    const steer = st && st.vx != null ? clamp(st.vx / 5, -1, 1) : clamp(-(st?.lean || 0) * 2, -1, 1);
+    rider.update(dt, steer, speed || 0);
+  };
   return pivot;
 }
 
@@ -61,6 +70,7 @@ export class Player {
     unseatVehicle(this.view); // [people]
     this.scene.remove(this.view.root);
     if (this.riderPivot && this.riderPivot.parent) this.riderPivot.parent.remove(this.riderPivot);
+    this.view.rider?.dispose(); // [bikes]
   }
 
   reset(x, z) {

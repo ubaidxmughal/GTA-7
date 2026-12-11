@@ -5,3 +5,4 @@ desktop/dist/
 .env
 .env.*
 *.log
+models_raw/

@@ -32,6 +32,9 @@ export const MODELS = {
   hiace: { uid: 'a066fa74844c43878f7174d3ade85773' },
   coach: { uid: 'fda12812ab1147b79c1a6c7aa3adc5f8' },
   tractor: { uid: '278fc1e0516c401eba358d3aa2e55635' },
+  // [bikes] player bikes (keys = the PLAYER_VEHICLES model names): CG/CD-style commuter and the Hayabusa heavy bike, CC-BY
+  bike70: { uid: '94cbc0051ad6490b94a99ad4e047a9eb', note: 'red Honda CG/CD-style commuter (stands in for the CD-70)' },
+  bike1000: { uid: '121f40c2c0974fb08823f3bd93c578fe', note: 'Suzuki Hayabusa (the "heavy bike 1000")' },
   // animals: realistic, rigged and animated, CC-BY (checked by their thumbnails)
   dog: { uid: '9abfce885a834399b2c3ccaed51cd474', note: 'animated Shiba Inu (5 clips)', alt: '1f56cfbab07e4fe49b5d9e521c82073a' /* realistic Labrador, idle only */ },
   donkey: { uid: '2b4086035df94d9e88fd0f18d34b3872', note: 'realistic animated donkey (117 clips)' },

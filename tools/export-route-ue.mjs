@@ -1,9 +1,9 @@
 // Exports a slice of the real M-2 profile (OpenStreetMap + SRTM, see public/assets/road/m2_profile.json)
 // as a spline/CSV that Unreal Engine can import. Real-world metres, 1:1; apply any gameplay compression in UE.
-// Usage: node tools/export-route-ue.mjs [fromKm=201.25] [toKm=252.52] [out=unreal/Data]
+// Usage: node tools/export-route-ue.mjs [fromKm=201.25] [toKm=252.52] [out=unreal/Data] [name=salt_range_route]
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
-const [from = 201.25, to = 252.52, out = 'unreal/Data'] = process.argv.slice(2).map((v, i) => (i < 2 ? Number(v) : v));
+const [from = 201.25, to = 252.52, out = 'unreal/Data', name = 'salt_range_route'] = process.argv.slice(2).map((v, i) => (i < 2 ? Number(v) : v));
 const p = JSON.parse(readFileSync(new URL('../public/assets/road/m2_profile.json', import.meta.url)));
 const step = p.stepM / 1000;
 const i0 = Math.round(from / step), i1 = Math.round(to / step);
@@ -37,6 +37,6 @@ const meta = {
 };
 mkdirSync(out, { recursive: true });
 const csv = ['km,X_cm,Y_cm,Z_cm,headDeg,curv,grade,lanes,speedKmh', ...pts.map((q) => { const u = toUE(q); return [q.km, u.X, u.Y, u.Z, q.headDeg, q.curv, q.grade, lane(q.km), speed(q.km)].join(','); })];
-writeFileSync(`${out}/salt_range_route.csv`, csv.join('\n') + '\n');
-writeFileSync(`${out}/salt_range_route.json`, JSON.stringify({ meta, spline: pts.map(toUE) }));
+writeFileSync(`${out}/${name}.csv`, csv.join('\n') + '\n');
+writeFileSync(`${out}/${name}.json`, JSON.stringify({ meta, spline: pts.map(toUE) }));
 console.log(meta.name, '|', meta.lengthKm, 'km |', pts.length, 'pts | gain', meta.elevGainM, 'm | max grade', meta.maxGrade, '| bridges', meta.bridges.length, '| places', meta.places.map((q) => q.name).join(', '));

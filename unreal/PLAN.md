@@ -1,49 +1,64 @@
 # M-2 Motorway Rush — Unreal Engine 5 port (branch `claude/wonderful-cori-llytcl`)
 
-`main` is untouched. The browser game (Three.js) keeps working; this branch adds an `unreal/` folder.
+`main` is untouched. The browser game (Three.js) keeps working; this branch adds `unreal/` and `tools/export-route-ue.mjs`.
 
-## Scope: reduced route
-Full M-2 is 336.8 km. The port uses the game's existing **Salt Range: Lilla → Balkasar** slice
-(km 201.25 → 252.52, **51.3 km real**, +692 m climb, max grade 6.8 %, 10 bridges, Kallar Kahar + Simbal + Pir Khara service
-areas, Motorway Police checkpoint). It is the most scenic part and is already tuned in `config.js` (`ROUTES.salt`).
-Real geometry is exported by `tools/export-route-ue.mjs` → `unreal/Data/salt_range_route.{csv,json}` (done, verified).
-Distance scale: start at the game's 1:10 compression (≈5.1 km of road) so speeds/traffic tuning carry over; switch to 1:1 later if wanted.
+## Routes (each one 5–7 minutes of play)
+Game pace today: 1 real km = 100 game m (1:10), full 336.8 km ≈ 11 min, so the motorway runs ≈ 30 km of real road per minute.
+Offroad and mountain are driven slower, so their real-world length is shorter for the same 5–7 min.
 
-## Size budget: target ≈ 10–12 GB packaged, hard cap 20 GB
-| Item | Budget |
+| # | Route | Terrain | Real length | Target time | Data status |
+|---|---|---|---|---|---|
+| 1 | **Motorway: Sial Mor → Chakri** (Chenab-side plains, Bhera, Jhelum, Salt Range climb, Kallar Kahar, Soan) | M-2, 3 lanes, fast traffic | 178.3 km, +808 m, 35 bridges | ≈ 5.8 min | **exported** (`unreal/Data/motorway_route.*`) |
+| 2 | **Mountain: Islamabad → Murree → Nathia Gali** (hairpins, steep grades, fog, tunnels/cliffs) | narrow 2-lane, slow traffic | ≈ 70–90 km | ≈ 6 min at ~45 km/h avg | needs OSM + SRTM export (same pipeline as the M-2 profile) |
+| 3 | **Offroad: Cholistan / Salt Range dirt tracks** (sand, rock, dry riverbed, villages, donkey carts) | unpaved, no lane traffic | ≈ 40–60 km | ≈ 6 min at ~30 km/h avg | needs OSM tracks + SRTM; track is partly hand-authored |
+The existing short **Salt Range** slice (51.3 km, ≈ 2 min, `unreal/Data/salt_range_route.*`) stays as a quick-play option.
+Route and duration numbers for 2 and 3 are estimates until their data is exported; the exporter takes any km range:
+`node tools/export-route-ue.mjs <fromKm> <toKm> <outDir> <name>`.
+Routes 2 and 3 are not on the M-2, so they need a new source profile built from OpenStreetMap and SRTM. The browser game's data tools reached those sources earlier. I have not checked that this container can reach them.
+
+## Size budget: all three routes under 20 GB (target 14–16 GB)
+Shared content is built once and reused by every route, which is what keeps the total low.
+| Item | Size |
 |---|---|
 | Engine runtime + plugins (stripped) | 0.5 GB |
-| Terrain/landscape (Salt Range, 51 km corridor, World Partition) | 1.5–2 GB |
-| Road, barriers, signs, bridges, toll/service areas (modular) | 0.5 GB |
-| Vehicles: ~20 hero/traffic cars + trucks/coaches/bikes/horse (LODs, 2K textures; 4K for player car only) | 2.5–3 GB |
-| Pedestrians, props, buildings, vegetation (Nanite foliage, instanced) | 1.5–2 GB |
-| Sky/HDRI/weather, VFX (crash, smoke, rain, fog) | 0.5 GB |
-| Audio (engines, crashes, ambience; Ogg/Opus, not raw WAV) | 0.4 GB |
-| Shaders/DDC/pak overhead | 0.8 GB |
-| **Total** | **≈ 8–10 GB (+ buffer to 12)** |
-Rules to stay under: 2K default textures with BC7/BC5, ASTC for mobile, no 8K, texture streaming on, shared material atlas for traffic,
-Oodle compression, shipping build strips editor-only data. Check size per milestone with `-cook -pak` and the Size Map tool.
+| **Shared:** vehicles (~20 cars/trucks/coaches/bikes/horse, LODs, 2K textures, 4K for player car only) | 3 GB |
+| **Shared:** pedestrians, animals, props, VFX, sky/HDRI/weather, UI | 2 GB |
+| **Shared:** audio (engines, crashes, ambience, Opus/Ogg) | 0.5 GB |
+| **Shared:** materials, shaders, pak overhead | 1 GB |
+| Route 1 motorway (178 km corridor landscape, road kit, bridges, toll/service areas, trees) | 3 GB |
+| Route 2 mountain (denser terrain, rock/cliff meshes, pine forest, mist) | 2.5–3 GB |
+| Route 3 offroad (terrain, sand/dirt/rock materials, village props) | 2–2.5 GB |
+| **Total** | **≈ 15–17 GB, hard cap 20 GB** |
+How the cap holds: World Partition landscape streamed along the road corridor only (not a full-world map), 2K BC7/BC5 textures,
+no 8K, Nanite for rocks/buildings only, instanced foliage, shared material atlas for traffic, Oodle compression, shipping cook.
+Route 2 and 3 can ship as separate downloadable packs, so the base install is ≈ 9 GB and nobody needs all 17 GB at once.
+Size is measured at the end of every milestone (`-cook -pak` + Size Map); anything above 18 GB total blocks the next milestone.
 
-## Milestones and time (1 developer working with Claude; needs UE 5.5+ installed locally)
-| # | Milestone | Output | Time |
-|---|---|---|---|
-| 0 | Plan, route export, repo layout | this branch | **done** |
-| 1 | UE project, import route as spline, road mesh + barriers, Landscape from SRTM | drivable empty road | 1–1.5 wk |
-| 2 | Player vehicle (Chaos Vehicles), camera modes (chase/cockpit/hood), input, HUD | one car driving | 1.5–2 wk |
-| 3 | Traffic AI (lanes, speeds 70/90/110 km/h), trucks, donkey carts, dogs, crash/damage | gameplay loop | 2 wk |
-| 4 | Convert + re-texture glb assets (67 models), LODs, pedestrians, service areas, toll, police post | content complete | 2–3 wk |
-| 5 | Lumen lighting, 4 weather/time sets (day/sunset/night/fog), audio, VFX | visual target | 1.5–2 wk |
-| 6 | 8-player multiplayer (UE replication, dedicated server) replacing `server.js` | online rooms | 2–3 wk |
-| 7 | Optimise, size pass (<12 GB), bug fixing, packaging for Windows | release build | 1.5–2 wk |
-**Total ≈ 12–16 weeks** for the full game; a **playable single-player vertical slice (milestones 1–3) in ≈ 5 weeks**.
-Multiplayer is the biggest risk to the schedule; ship single-player first if time is tight.
+## "Make it faster"
+- **Faster to build:** reuse one codebase and one asset set for three routes; build the motorway first, then add routes as data + a terrain pass, not as new games.
+- **Faster to run:** Nanite + LODs, route chunks streamed along the road, instanced traffic, HLOD for distant terrain, 60 fps target on a mid GPU (RTX 3060 class), medium/low presets for weaker PCs.
+
+## Milestones and time (1 developer + Claude, UE 5.5+ installed locally)
+| # | Milestone | Time |
+|---|---|---|
+| 0 | Plan, route exporter, motorway + Salt Range data | **done** |
+| 1 | UE project, spline import, road kit, Landscape from SRTM (route 1) | 1–1.5 wk |
+| 2 | Player vehicle (Chaos), camera modes, input, HUD | 1.5–2 wk |
+| 3 | Traffic AI, trucks/carts/dogs, crash + damage → **playable motorway slice** | 2 wk |
+| 4 | Convert and re-texture the 67 glb assets, pedestrians, service areas, toll, police | 2–3 wk |
+| 5 | Lumen, weather/time of day, audio, VFX | 1.5–2 wk |
+| 6 | Route 2 Mountain: data export, terrain, hairpins, fog, slow traffic | 3 wk |
+| 7 | Route 3 Offroad: data + hand-authored track, surface physics (sand/dirt), no-lane traffic | 3 wk |
+| 8 | 8-player multiplayer (UE replication + dedicated server) | 2–3 wk |
+| 9 | Optimise, size pass (<20 GB), bug fixing, Windows packaging | 2 wk |
+**Playable motorway slice ≈ 5 weeks. All three routes + multiplayer ≈ 20–25 weeks.**
+Cut options if you need it sooner: ship motorway + mountain only (≈ 17 weeks), or defer multiplayer (−2–3 weeks).
 
 ## "Fix all issues"
-Static check of the current game: all 50 JS files + server + tools pass `node --check`, no TODO/FIXME markers.
-Runtime bugs need the game running (`npm install && npm start`). Issues will be tracked in `unreal/ISSUES.md`
-once the list is known; each one gets fixed on this branch in the browser version and/or designed out in the UE port.
+All 50 JS files plus server and tools pass `node --check`, and there are no TODO/FIXME markers. Runtime bugs need the game running
+(`npm install && npm start`). Known issues will be listed in `unreal/ISSUES.md` once confirmed.
 
-## What can and cannot be done in this cloud container
-Unreal Engine is not installed here and is not downloadable through this network, so I **cannot compile or run the UE project here**.
-Here I can: write the plan, data/export tooling (Node), asset conversion scripts, C++ source and config, and fix browser-game bugs
-(testable with Playwright). The UE editor steps (import, Landscape, packaging) happen on your machine.
+## What this container can and cannot do
+Unreal Engine is not installed here and is not downloadable through this network, so I cannot compile or run the UE project here.
+Here I can: write the plan, Node data/export/asset-conversion tools, C++ source and config, and fix browser-game bugs (tested with Playwright).
+UE editor steps (import, Landscape, packaging) run on your machine.

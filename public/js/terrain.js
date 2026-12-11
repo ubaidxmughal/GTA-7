@@ -346,6 +346,8 @@ export class Terrain {
         vs = vs.replace(bx, `float tU = max( bDz - uTBend.x, 0.0 ), tQ = min( bDz, uTBend.x );
           tQ = tQ * tQ + 2.0 * uTBend.x * uTBend.y * ( 1.0 - exp( -tU / uTBend.y ) ); // == bDz^2 up to uTBend.x
           bWorld.x += uCurve.x * tQ;`).replace(by, 'bWorld.y += mix( uCurve.y * bDz * bDz, ( aB.w - uECam ) * uTV, tFarW );');
+        // [elev] far away the hills already use their true elevation relative to the camera's road: don't add the road lift twice
+        vs = vs.replace('bWorld.y += bElev;', 'bWorld.y += bElev * ( 1.0 - tFarW );');
       } else console.warn('[terrain] bend.js changed: far-bend limiting disabled');
       sh.vertexShader = `attribute vec4 aB;
         attribute float aH;

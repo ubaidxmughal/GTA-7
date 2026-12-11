@@ -5,6 +5,66 @@ import * as THREE from 'three';
 
 export const curveU = { value: new THREE.Vector2(0, 0) };
 
+// [elev] Real road elevation (SRTM, from the M-2 profile). Every bent vertex is lifted by
+// (elev(z) - elev(camera z)) * ELEV.k, so the motorway really climbs the Salt Range and dips into river valleys.
+// k = game m per real m of height; 0.22 matches terrain.js vScale (about 2.2x the true 1:10 proportions, so grades
+// read about 2.2x real: the 6.8 % Salt Range climb becomes ~15 %). k stays 0 until setRoadElevation() runs.
+const ELEV_W = 1024;
+export const ELEV = { k: 0.22, stepZ: 1, n: 1, data: null };
+export const elevU = {
+  uElev: { value: new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RedFormat, THREE.FloatType) },
+  uElevCam: { value: 0 },
+  uElevK: { value: 0 },
+  uElevStep: { value: 1 },
+  uElevN: { value: 1 },
+};
+elevU.uElev.value.needsUpdate = true;
+/** elev: real metres sampled every stepZ game metres along -z from z = 0 (Float32Array) */
+export function setRoadElevation(elev, stepZ) {
+  const n = elev.length, rows = Math.ceil(n / ELEV_W);
+  const d = new Float32Array(ELEV_W * rows);
+  d.set(elev);
+  const t = new THREE.DataTexture(d, ELEV_W, rows, THREE.RedFormat, THREE.FloatType);
+  t.minFilter = t.magFilter = THREE.NearestFilter;
+  t.generateMipmaps = false;
+  t.needsUpdate = true;
+  elevU.uElev.value = t;
+  elevU.uElevStep.value = stepZ;
+  elevU.uElevN.value = n;
+  elevU.uElevK.value = ELEV.k;
+  Object.assign(ELEV, { stepZ, n, data: elev });
+}
+/** road elevation (real m) at world z, interpolated exactly like the shader */
+export function elevAtZ(z) {
+  const e = ELEV.data;
+  if (!e) return 0;
+  const f = Math.min(Math.max(-z / ELEV.stepZ, 0), ELEV.n - 1.001);
+  const i = Math.floor(f);
+  return e[i] + (e[i + 1] - e[i]) * (f - i);
+}
+/** game-space lift of world z relative to the camera's z (what the shader adds to y) */
+export const elevLift = (z, camZ) => (ELEV.data ? (elevAtZ(z) - elevAtZ(camZ)) * ELEV.k : 0);
+/** game-space slope dy/d(-z) at z (+ = uphill when driving north) */
+export function elevSlope(z) {
+  if (!ELEV.data) return 0;
+  const h = 4;
+  return ((elevAtZ(z - h) - elevAtZ(z + h)) * ELEV.k) / (2 * h);
+}
+/** call once per frame with the camera z */
+export function updateElevCam(camZ) {
+  elevU.uElevCam.value = elevAtZ(camZ);
+}
+const ELEV_DECL = 'uniform sampler2D uElev;\nuniform float uElevCam, uElevK, uElevStep, uElevN;\n';
+const ELEV_FN = /* glsl */ `
+float roadElev( float wz ) {
+  float ef = clamp( -wz / uElevStep, 0.0, max( uElevN - 1.001, 0.0 ) );
+  int ei = int( ef );
+  float e0 = texelFetch( uElev, ivec2( ei % ${ELEV_W}, ei / ${ELEV_W} ), 0 ).r;
+  float e1 = texelFetch( uElev, ivec2( ( ei + 1 ) % ${ELEV_W}, ( ei + 1 ) / ${ELEV_W} ), 0 ).r;
+  return ( mix( e0, e1, ef - float( ei ) ) - uElevCam ) * uElevK;
+}
+`;
+
 // Sky-matched fog: distant geometry fades into the sky's horizon colour *in its own direction* (e.g. warm
 // toward a sunset, blue-grey away from it). World.js fills this 64x1 strip (display/sRGB values, by azimuth
 // in three's equirect convention) from the loaded sky photo; until then it holds the flat fog colour.
@@ -61,6 +121,8 @@ vec4 bWorld = modelMatrix * mvPosition;
 float bDz = max( cameraPosition.z - bWorld.z, 0.0 );
 bWorld.x += uCurve.x * bDz * bDz;
 bWorld.y += uCurve.y * bDz * bDz;
+float bElev = roadElev( bWorld.z );
+bWorld.y += bElev; // [elev] real road height (terrain.js fades this out where it uses true elevation)
 vFogDirW = bWorld.xyz - cameraPosition;
 mvPosition = viewMatrix * bWorld;
 gl_Position = projectionMatrix * mvPosition;
@@ -71,7 +133,8 @@ export function bend(mat, extra, key = '') {
     sh.uniforms.uCurve = curveU;
     sh.uniforms.uFogHor = fogHorU;
     sh.uniforms.uFogRot = fogRotU;
-    sh.vertexShader = 'uniform vec2 uCurve;\nvarying vec3 vFogDirW;\n' + sh.vertexShader.replace('#include <project_vertex>', BEND_GLSL);
+    Object.assign(sh.uniforms, elevU); // [elev]
+    sh.vertexShader = 'uniform vec2 uCurve;\nvarying vec3 vFogDirW;\n' + ELEV_DECL + ELEV_FN + sh.vertexShader.replace('#include <project_vertex>', BEND_GLSL);
     sh.fragmentShader = 'uniform sampler2D uFogHor;\nuniform float uFogRot;\nvarying vec3 vFogDirW;\n' + sh.fragmentShader.replace('#include <fog_fragment>', FOG_GLSL);
     if (extra) extra(sh);
   };
@@ -84,6 +147,7 @@ export function bendPoint(v, camZ) {
   const dz = Math.max(camZ - v.z, 0);
   v.x += curveU.value.x * dz * dz;
   v.y += curveU.value.y * dz * dz;
+  v.y += elevLift(v.z, camZ); // [elev]
   return v;
 }
 
@@ -98,6 +162,8 @@ export const PU = {
 
 const POINT_VS = /* glsl */ `
 uniform vec2 uCurve;
+${ELEV_DECL}
+${ELEV_FN}
 uniform float uScale;
 uniform float fogNear;
 uniform float fogFar;
@@ -110,6 +176,7 @@ void main() {
   float dz = max(cameraPosition.z - wp.z, 0.0);
   wp.x += uCurve.x * dz * dz;
   wp.y += uCurve.y * dz * dz;
+  wp.y += roadElev( wp.z ); // [elev]
   vec4 mv = viewMatrix * wp;
   gl_Position = projectionMatrix * mv;
   gl_PointSize = min(asize * uScale / max(-mv.z, 0.2), 512.0);
@@ -136,7 +203,7 @@ void main() {
 
 export function pointMaterial(additive) {
   return new THREE.ShaderMaterial({
-    uniforms: { uCurve: curveU, ...PU },
+    uniforms: { uCurve: curveU, ...PU, ...elevU }, // [elev]
     vertexShader: POINT_VS,
     fragmentShader: POINT_FS,
     transparent: true,

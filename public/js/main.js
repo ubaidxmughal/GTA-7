@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { LANE_X, PLACES, SERVICE, ROUTES, WEATHER, PLAYER_VEHICLES, PRE_TIME, clamp, kmToZ, zToKm, curveAt, roadBend } from './config.js';
 import { loadRoadProfile } from '../assets/road/roadProfile.js'; // [road]
 import { ROAD_BEND } from './road.js'; // [road]
-import { curveU, PU } from './bend.js';
+import { curveU, PU, setRoadElevation, updateElevCam, elevSlope } from './bend.js'; // [elev]
 import { World } from './world.js';
 import { Traffic } from './traffic.js';
 import { Effects, Glow } from './effects.js';
@@ -455,6 +455,7 @@ function beginRace(race, wrecks, spectate) {
     S.camX = S.player.x;
     S.player.limitX = (x, z, hw) => rest.limitX(x, z, hw); // [rest]
     S.player.freeZone = (z) => rest.freeZone(z); // [free] real steering + reverse inside service areas
+    S.player.slopeAt = elevSlope; // [elev] gravity on real grades
     S.player.onPave = (x, z) => rest.onPave(x, z); // [free]
     fuel.begin(profile.vehicle, S.route, Tune.stageOf(Tune.tuneOf(profile))); // [rest]
   } else fuel.end(); // [rest]
@@ -531,6 +532,7 @@ function frame(now) {
   remotes.tags(camera, innerWidth, innerHeight);
   PU.uScale.value = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
   world.skyU.uInvAces.value = fx.quality === 'min' ? 0 : 1; world.skyU.uExp.value = renderer.toneMappingExposure; // [render]
+  updateElevCam(camera.position.z); // [elev]
   fx.render(rdt, renderer.toneMappingExposure); // [render] replaces renderer.render(scene, camera)
   world.skyU.uInvAces.value = 0; // [render] the cockpit mirror pass renders the sky the old (direct) way
   cockpit.render(renderer, scene, camera); // [cockpit] own vehicle + interior pass
@@ -1014,6 +1016,7 @@ function nextSpectate() {
   S.spec = list[(list.indexOf(S.spec) + 1) % list.length];
 }
 
+const _pitchQ = new THREE.Quaternion(), _xAxis = new THREE.Vector3(1, 0, 0); // [elev]
 function updateCamera(rdt, snap) {
   const p = S.player;
   let fov = 60;
@@ -1043,6 +1046,13 @@ function updateCamera(rdt, snap) {
     camera.position.x += rnd(sh * 0.3);
     camera.position.y += rnd(sh * 0.22);
     camera.rotateZ(rnd(sh * 0.02));
+  }
+  // [elev] pitch the view with the real road grade (the world is lifted relative to the camera, the camera itself is not)
+  if (!S.debugCam) {
+    const sl = elevSlope(camera.position.z);
+    S.camPitch = (S.camPitch ?? sl) + (sl - (S.camPitch ?? sl)) * (snap ? 1 : Math.min(1, rdt * 4));
+    _pitchQ.setFromAxisAngle(_xAxis, Math.atan(S.camPitch));
+    camera.quaternion.multiply(_pitchQ);
   }
   if (S.debugCam) fov = S.debugCam(camera, p) || fov; // dev hook: window.__m2.S.debugCam = (camera, player) => fov
   camera.fov += (fov - camera.fov) * (snap ? 1 : Math.min(1, rdt * 3));
@@ -1249,7 +1259,9 @@ showMenu();
     const rp = await loadRoadProfile('assets/road/m2_profile.json');
     world.road = rp;
     { const dl = police.speedLimit; police.speedLimit = (km) => Math.min(dl(km), rp.speedAt(km) || 120); } // [police] real posted limits (toll/service-area limits kept)
-    roadBend.fn = (km) => { const [bx, by] = rp.bendAt(km, ROAD_BEND.h, ROAD_BEND.v); return [bx, by + rp.gradeAt(km) * ROAD_BEND.grade]; }; // grade term: sustained climbs lift the road ahead
+    // [elev] real road height (SRTM) lifts the world in the bend shader; the old fake vertical parabola is switched off
+    setRoadElevation(Float32Array.from(rp.data.elev), (rp.data.stepM / 1000) * 100);
+    roadBend.fn = (km) => [rp.bendAt(km, ROAD_BEND.h, 0)[0], 0];
   } catch (e) { console.warn('[road] profile unavailable, using the fallback curve', e.message); }
   const coreP = People.loadPeople('core'); // [people] background, ~4.5 MB core then the rest
   coreP.then(() => setTimeout(() => People.loadPeople('more').then(() => warmScene({ scene, camera, renderer, fx, kinds: People.loadedKinds(), vehicles: false })), 3000)); // [render] + warm the late people

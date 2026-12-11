@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#01411c" />
+  <title>M2 Motorway Rush</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2212%22 fill=%22%2301411c%22/%3E%3Ctext x=%2232%22 y=%2243%22 font-family=%22Arial%22 font-weight=%22bold%22 font-size=%2228%22 fill=%22white%22 text-anchor=%22middle%22%3EM2%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="/css/police.css" /> <!-- [police] -->
+  <script type="importmap">
+    { "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/examples/jsm/" } }
+  </script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="vignette"></div>
+  <div id="tags"></div>
+  <div id="flash"></div>
+
+  <!-- ============================== HUD -->
+  <div id="hud" class="hidden">
+    <div id="progress">
+      <div id="prog-track">
+        <div id="prog-fill"></div>
+        <div id="prog-marks"></div>
+        <div id="prog-dots"></div>
+      </div>
+      <div id="prog-labels"><span id="prog-from"></span><span id="prog-km"></span><span id="prog-to"></span></div>
+    </div>
+
+    <div id="hud-left">
+      <div class="pill"><small>POS</small><b id="h-pos">1/1</b></div>
+      <div class="pill"><small>TIME</small><b id="h-time">0:00.0</b></div>
+      <div class="pill"><small>SCORE</small><b id="h-score">0</b></div>
+      <div id="h-combo"></div>
+    </div>
+
+    <div id="speedo">
+      <div class="row"><b id="h-speed">0</b><span class="gear" id="h-gear">N</span></div>
+      <div class="unit">km/h</div>
+      <div id="nitro"><i id="h-nitro"></i></div>
+      <div class="unit">NITRO · Shift</div>
+    </div>
+
+    <div id="place-banner"><div id="pb-en"></div><div id="pb-ur" class="ur"></div></div>
+    <div id="popups"></div>
+    <div id="warn"></div>
+    <div id="bigwrap"><div id="big"></div><div id="big-sub"></div></div>
+    <div id="spec-bar" class="hidden">Watching <b id="spec-name"></b> <button id="spec-next" type="button">Next driver (V)</button></div>
+  </div>
+
+  <div id="corner">
+    <button id="btn-cam" type="button" title="Camera (C)">CAM</button>
+    <button id="btn-mute" type="button" title="Sound (M)">SOUND</button>
+    <button id="btn-full" type="button" title="Fullscreen (F)">FULL</button>
+  </div>
+
+  <!-- ============================== MENU -->
+  <div id="menu" class="screen">
+    <div class="panel">
+      <header class="brand">
+        <div class="logo"><span class="m2">M-2</span><span class="word">MOTORWAY RUSH</span></div>
+        <div class="ur">موٹروے ریس</div>
+        <p class="tagline">Lahore → Islamabad · 337 km of Pakistani traffic · up to 8 players</p>
+      </header>
+      <div id="garage-menu"></div>
+      <div class="actions">
+        <button id="btn-create" class="primary" type="button">Create Room</button>
+        <div class="joinrow">
+          <input id="join-code" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false" />
+          <button id="btn-join" type="button">Join</button>
+        </div>
+        <input id="join-host" class="hostfield" placeholder="Friend's address, e.g. 192.168.1.20:3000 (only for another computer)" autocomplete="off" spellcheck="false" /> <!-- [integrate] -->
+        <button id="btn-solo" type="button">Solo Ride</button>
+      </div>
+      <p id="menu-status"></p>
+      <div class="volrow"><span>Volume</span><input type="range" class="vol-slider" min="0" max="100" step="1" aria-label="Master volume" /><span class="vol-val"></span><button type="button" class="vol-mute ghost">Mute</button></div> <!-- [audio] -->
+      <details class="help">
+        <summary>How to play</summary>
+        <ul>
+          <li><kbd>↑</kbd>/<kbd>W</kbd> accelerate · <kbd>↓</kbd>/<kbd>S</kbd>/<kbd>Space</kbd> brake · <kbd>←</kbd><kbd>→</kbd> steer</li>
+          <li><kbd>Shift</kbd> nitro · <kbd>H</kbd> horn · <kbd>C</kbd> camera · <kbd>R</kbd> reset if stuck · <kbd>Esc</kbd> menu</li>
+          <li>Pass cars within a metre at speed for <b>close calls</b> — they score points and refill nitro.</li>
+          <li>Traffic is real: cars keep distance, brake, signal and change lanes. Trucks keep left. Watch for donkey carts on the shoulder and stray dogs crossing.</li>
+          <li>Hit something too hard and you crash. The wreck stays on the road for everyone in the race.</li>
+          <li>On the long routes watch the <b>fuel</b> gauge: steer into a service area, stop in a green bay at a pump. Speeding past the Motorway Police earns a wanted level: lose them or pay the challan.</li> <!-- [integrate] -->
+          <li class="credits">Road data © OpenStreetMap contributors (ODbL). 3D models (CC BY) and recorded sounds (CC0): <a href="models/CREDITS.md" target="_blank" rel="noopener">model credits</a> · <a href="assets/CREDITS.md" target="_blank" rel="noopener">sound, sky and texture credits</a>.</li> <!-- [integrate] -->
+        </ul>
+      </details>
+    </div>
+  </div>
+
+  <!-- ============================== LOBBY -->
+  <div id="lobby" class="screen hidden">
+    <div class="panel">
+      <div id="room-box">
+        <div>
+          <small>ROOM CODE</small>
+          <div id="room-code">----</div>
+        </div>
+        <div id="share"></div>
+        <button id="btn-leave" type="button" class="ghost">Leave</button>
+      </div>
+      <div class="lobby-cols">
+        <section>
+          <h3>Drivers <span id="player-count"></span></h3>
+          <ul id="players"></ul>
+        </section>
+        <section>
+          <h3>Race</h3>
+          <label>Route <select id="set-route" data-key="route"></select></label>
+          <label>Time &amp; weather <select id="set-weather" data-key="weather"></select></label>
+          <label>Traffic <select id="set-traffic" data-key="traffic"></select></label>
+          <p id="host-note"></p>
+          <button id="btn-start" class="primary big" type="button">Start Race</button>
+        </section>
+      </div>
+      <div id="garage-lobby"></div>
+    </div>
+  </div>
+
+  <!-- ============================== RESULTS -->
+  <div id="results" class="screen hidden">
+    <div class="panel">
+      <h2>Results</h2>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th></th><th>Driver</th><th>Vehicle</th><th>Time</th><th>Score</th><th>Close calls</th><th>Crashes</th><th>Top speed</th></tr></thead>
+          <tbody id="res-body"></tbody>
+        </table>
+      </div>
+      <div id="res-earn" class="earn hidden"></div>
+      <button id="btn-res-close" class="primary" type="button">Back to Lobby</button>
+    </div>
+  </div>
+
+  <!-- ============================== PAUSE -->
+  <div id="pause" class="screen hidden">
+    <div class="panel small">
+      <h2>Menu</h2>
+      <p class="note">The race keeps running while this is open.</p>
+      <div class="volrow"><span>Volume</span><input type="range" class="vol-slider" min="0" max="100" step="1" aria-label="Master volume" /><span class="vol-val"></span><button type="button" class="vol-mute ghost">Mute</button></div> <!-- [audio] -->
+      <button id="btn-resume" class="primary" type="button">Resume</button>
+      <button id="btn-quit" type="button" class="ghost">Quit to main menu</button>
+    </div>
+  </div>
+
+  <!-- ============================== STAGE TUNE GARAGE -->
+  <div id="tune" class="screen hidden">
+    <div class="panel tune">
+      <header class="tune-head">
+        <div class="tt">
+          <small>STAGE TUNE GARAGE</small>
+          <div class="ur">ٹیوننگ گیراج</div>
+        </div>
+        <div class="wallet"><small>WALLET · <span class="ur">بٹوہ</span></small><b id="tune-money">Rs 0</b></div>
+      </header>
+      <div class="tune-veh">
+        <button id="tune-prev" class="arrow" type="button" aria-label="Previous vehicle">‹</button>
+        <b id="tune-name"></b>
+        <button id="tune-next" class="arrow" type="button" aria-label="Next vehicle">›</button>
+        <span id="tune-badges"></span>
+      </div>
+      <div id="tune-stats"></div>
+      <div class="tabs">
+        <button type="button" data-tab="perf" class="on">Performance <span class="ur">کارکردگی</span></button>
+        <button type="button" data-tab="looks">Looks <span class="ur">سجاوٹ</span></button>
+        <button type="button" data-tab="plate">Plate <span class="ur">نمبر</span></button>
+      </div>
+      <div id="tune-list"></div>
+      <div class="tune-foot">
+        <p class="note">Upgrades stay on each vehicle. Earn rupees in every race — solo or with friends.</p>
+        <button id="btn-tune-done" class="primary" type="button">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- shared garage (moved between menu and lobby) -->
+  <div id="garage">
+    <label class="namefield">Your name <input id="name" maxlength="16" autocomplete="off" spellcheck="false" /></label>
+    <div id="vehicles"></div>
+    <div class="garage-foot">
+      <div class="colorrow"><span>Colour</span><div id="colors"></div></div>
+      <button id="btn-tune" type="button" title="Upgrade your car: stage tunes, turbo, nitrous, rims, tint, spoiler, neon">
+        <span class="tg">Tune Garage <span class="ur">ٹیوننگ</span></span>
+        <span class="wl">Wallet <b id="wallet">Rs 0</b></span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ============================== TOUCH -->
+  <div id="touch" class="hidden">
+    <div class="tl">
+      <button data-touch="left" type="button">◀</button>
+      <button data-touch="right" type="button">▶</button>
+    </div>
+    <div class="tr">
+      <button data-touch="horn" type="button" class="sm">HORN</button>
+      <button data-touch="nitro" type="button" class="sm">NITRO</button>
+      <button data-touch="brake" type="button">BRAKE</button>
+      <button data-touch="gas" type="button" class="gas">GAS</button>
+    </div>
+  </div>
+
+  <div id="toasts"></div>
+  <noscript>This game needs JavaScript and WebGL.</noscript>
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>

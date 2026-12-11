@@ -1,0 +1,40 @@
+/* [police] wanted badges, busted/challan card, lobby toggle */
+#wanted { background: rgba(0, 0, 0, 0.5); border-radius: 10px; padding: 5px 9px 6px; border-left: 3px solid #3a6bff; min-width: 112px; transition: opacity 0.3s; }
+#wanted.off { display: none; }
+#wanted small { font-size: 10px; font-weight: 800; letter-spacing: 0.1em; color: #9db6ff; display: block; }
+#wanted .badges { display: flex; gap: 3px; margin-top: 3px; }
+#wanted svg { width: 17px; height: 20px; fill: rgba(255, 255, 255, 0.12); stroke: rgba(255, 255, 255, 0.35); stroke-width: 1; }
+#wanted svg .st { fill: rgba(255, 255, 255, 0.25); stroke: none; }
+#wanted svg.on { fill: #1d4fa8; stroke: #fff; }
+#wanted svg.on .st { fill: #f2c200; }
+#wanted.seen svg.on { animation: wantedFlash 0.5s steps(1) infinite; }
+#wanted.lost svg.on { animation: wantedFade 0.9s ease-in-out infinite; }
+#wanted .note { font-size: 10px; font-weight: 800; color: #ffd75e; letter-spacing: 0.06em; margin-top: 2px; min-height: 12px; }
+@keyframes wantedFlash { 0% { fill: #d62828; } 50% { fill: #2a5bff; } }
+@keyframes wantedFade { 50% { opacity: 0.25; } }
+
+#busted { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 6; background: radial-gradient(circle at 50% 50%, rgba(10, 20, 60, 0.55), rgba(0, 0, 0, 0.7)); pointer-events: none; }
+#busted.hidden { display: none; }
+#busted .card { position: relative; width: min(420px, 92vw); background: #f4f1e8; color: #1a1d22; border-radius: 10px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6); overflow: hidden; padding: 0 0 12px; animation: bustedIn 0.35s ease-out; }
+#busted .band { background: #1d4fa8; color: #fff; padding: 8px 14px; display: flex; justify-content: space-between; align-items: center; border-bottom: 4px solid #f2c200; font-size: 14px; letter-spacing: 0.08em; }
+#busted h2 { margin: 10px 14px 0; font-size: 34px; font-style: italic; color: #b3202a; line-height: 1; }
+#busted h2 .ur, #busted .ur { font-style: normal; }
+#busted .sub { margin: 4px 14px 6px; font-size: 12px; color: #4a4f57; }
+#busted ul { list-style: none; margin: 6px 14px; padding: 0; border-top: 1px dashed #999; }
+#busted li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px dashed #bbb; font-size: 13px; }
+#busted li i { color: #666; font-size: 12px; }
+#busted .tot { display: flex; justify-content: space-between; align-items: baseline; margin: 8px 14px 2px; font-size: 14px; font-weight: 800; }
+#busted .tot b { font-size: 28px; color: #b3202a; }
+#busted .stamp { position: absolute; right: 16px; top: 62px; border: 3px solid #1b7a3a; color: #1b7a3a; font-weight: 900; font-size: 26px; letter-spacing: 0.1em; padding: 0 10px; transform: rotate(-12deg); opacity: 0.8; border-radius: 6px; animation: stampIn 0.5s 0.5s both; }
+@keyframes bustedIn { from { transform: translateY(30px) scale(0.92); opacity: 0; } }
+@keyframes stampIn { from { transform: rotate(-12deg) scale(2.4); opacity: 0; } }
+.toast.police { border-left-color: #3a6bff; font-size: 13px; }
+
+.police-toggle { display: flex !important; flex-direction: row !important; justify-content: space-between; align-items: center; gap: 10px; }
+.police-toggle button { min-width: 70px; padding: 6px 12px; }
+.police-toggle button.on { background: #1d4fa8; border-color: #3a6bff; color: #fff; }
+.res-police { margin: 10px 0; padding: 10px 14px; background: rgba(29, 79, 168, 0.18); border: 1px solid rgba(58, 107, 255, 0.5); border-radius: 10px; font-size: 13px; }
+.res-police h4 { margin: 0 0 6px; font-size: 13px; letter-spacing: 0.06em; }
+.res-police .row { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
+.res-police .tot { border-top: 1px solid rgba(255, 255, 255, 0.2); margin-top: 4px; padding-top: 4px; font-weight: 800; }
+@media (max-height: 520px) { #wanted { padding: 3px 7px; min-width: 0; } #wanted svg { width: 13px; height: 16px; } #wanted small { font-size: 8px; } #busted h2 { font-size: 24px; } #busted li { padding: 2px 0; font-size: 11px; } #busted .card { width: min(560px, 80vw); } }

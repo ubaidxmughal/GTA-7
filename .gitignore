@@ -1,0 +1,7 @@
+node_modules/
+desktop/build/
+desktop/dist/
+.DS_Store
+.env
+.env.*
+*.log

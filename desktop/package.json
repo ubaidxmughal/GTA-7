@@ -1,0 +1,17 @@
+{
+  "name": "m2-motorway-rush-desktop",
+  "productName": "M-2 Motorway Rush",
+  "version": "1.0.0",
+  "description": "M-2 Motorway Rush as a native Mac app (Electron wrapper around the game + built-in multiplayer server).",
+  "type": "module",
+  "main": "main.mjs",
+  "private": true,
+  "scripts": {
+    "dev": "electron .",
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.7.0"
+  }
+}

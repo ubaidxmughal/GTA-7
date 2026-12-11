@@ -4,7 +4,9 @@ import { LANE_X, PLACES, SERVICE, ROUTES, WEATHER, PLAYER_VEHICLES, PRE_TIME, cl
 import { loadRoadProfile } from '../assets/road/roadProfile.js'; // [road]
 import { ROAD_BEND } from './road.js'; // [road]
 import { curveU, PU, setRoadElevation, updateElevCam, elevSlope } from './bend.js'; // [elev]
-import { World } from './world.js';
+import { World, RIVER_U } from './world.js';
+import { Grass } from './grass.js'; // [scenery]
+import { RAIL_GAPS } from './restlayout.js'; // [scenery] no grass on service-area pavement
 import { Traffic } from './traffic.js';
 import { Effects, Glow } from './effects.js';
 import { Sound, bindVolumeUI } from './audio.js'; // [audio] + bindVolumeUI
@@ -57,6 +59,7 @@ resize();
 
 installShadowTagging(); // [render] lit meshes receive / vehicles cast sun shadows
 const world = new World(scene, renderer);
+const grass = new Grass(scene, { rivers: RIVER_U, rest: RAIL_GAPS, touch: TOUCH }); // [scenery] roadside grass
 const fx = new PostFX(renderer, scene, camera, { touch: TOUCH }); // [render] AA, AO, bloom, grade, shadows
 fx.bindSun(world.sun); // [render]
 const traffic = new Traffic(scene);
@@ -534,6 +537,7 @@ function frame(now) {
   lights();
   hud.tick(rdt);
   world.update(camera);
+  grass.update(camera.position.z, performance.now() / 1000); // [scenery]
   ambient.update(performance.now() / 1000, camera.position.z, rdt, world); // [people]
   People.tick(camera, rdt); // [people]
   remotes.tags(camera, innerWidth, innerHeight);

@@ -178,7 +178,7 @@ export const WATER_T = { value: 0 };
 // [water] rivers run 7 m below the deck; the ground plane opens over each river span (RIVER_U: zStart, zEnd)
 const RIVER_Y = -7;
 const RIVER_N = 4;
-const RIVER_U = { value: Array.from({ length: RIVER_N }, (_, k) => {
+export const RIVER_U = { value: Array.from({ length: RIVER_N }, (_, k) => {
   const rv = RIVERS[k];
   return rv ? new THREE.Vector2(kmToZ(rv.from) - 4, kmToZ(rv.to) + 4) : new THREE.Vector2(1e9, 1e9);
 }) };

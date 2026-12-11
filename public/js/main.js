@@ -454,6 +454,8 @@ function beginRace(race, wrecks, spectate) {
     S.tuneTurbo = Tune.tuneOf(profile).turbo | 0; // [damage]
     S.camX = S.player.x;
     S.player.limitX = (x, z, hw) => rest.limitX(x, z, hw); // [rest]
+    S.player.freeZone = (z) => rest.freeZone(z); // [free] real steering + reverse inside service areas
+    S.player.onPave = (x, z) => rest.onPave(x, z); // [free]
     fuel.begin(profile.vehicle, S.route, Tune.stageOf(Tune.tuneOf(profile))); // [rest]
   } else fuel.end(); // [rest]
   rest.reset(); // [rest]
@@ -1023,8 +1025,12 @@ function updateCamera(rdt, snap) {
     if (p.crashed) orbitCam(p.crashPos.x, p.crashPos.y, p.crashPos.z, rdt);
     else if (S.camMode === CAM_COCKPIT && !p.isHorse) fov = cockpit.camera(camera, p, S.inp, rdt, snap); // [cockpit] [horse] no car cockpit on a horse
     else if (S.camMode === 1 || (p.isHorse && S.camMode === CAM_COCKPIT)) fov = hoodCam(p); // [horse] any non-chase mode = rider's eye
-    else {
+    else if (p.free) { // [free] service area: the camera swings round behind the car's real heading
+      p.view.setFpv?.(false);
+      fov = freeChaseCam(p, rdt, snap);
+    } else {
       p.view.setFpv?.(false); // [horse]
+      S.camYaw = p.yaw; // [free]
       fov = chaseCam(p.x, p.z, p.yaw, p.speed, p.isBike, p.view.h, p.nitroOn, rdt, snap, p.lean, p.isHorse);
     }
   } else {
@@ -1059,6 +1065,20 @@ function chaseCam(x, z, yaw, speed, bike, h, nitro, rdt, snap, lean, horse) {
   if (bike) camera.rotateZ(lean * 0.35);
   return 58 + Math.min(20, speed * 0.28) + (nitro ? 7 : 0);
 }
+// [free] chase camera that follows the car's heading (turning round, reversing into a bay)
+function freeChaseCam(p, rdt, snap) {
+  const h = p.view.h;
+  const dist = p.isHorse ? 5.2 : p.isBike ? 4.6 : 5.0 + h * 1.1;
+  const height = p.isHorse ? 2.7 : p.isBike ? 2.0 : 1.7 + h * 0.8;
+  let d = p.yaw - (S.camYaw ?? p.yaw);
+  d = Math.atan2(Math.sin(d), Math.cos(d));
+  S.camYaw = (S.camYaw ?? p.yaw) + d * (snap ? 1 : 1 - Math.exp(-rdt * 3.2));
+  const sx = Math.sin(S.camYaw), cz = Math.cos(S.camYaw);
+  S.camX = p.x;
+  camera.position.set(p.x + sx * dist, height, p.z + cz * dist);
+  camera.lookAt(p.x - sx * 12, h * 0.55, p.z - cz * 12);
+  return 60;
+}
 function hoodCam(p) {
   if (p.isHorse) return horseFpvCam(camera, p, performance.now() / 1000); // [horse] rider's-eye view
   if (p.isBike) {
@@ -1066,10 +1086,10 @@ function hoodCam(p) {
     camera.lookAt(p.x, 1.05, p.z - 22);
     camera.rotateZ(p.lean * 0.8);
   } else {
-    // bumper cam
-    const y = Math.max(0.85, p.view.h * 0.62);
-    camera.position.set(p.x, y, p.z - p.hl - 0.25);
-    camera.lookAt(p.x, y - 0.25, p.z - 30);
+    // bumper cam (follows the heading, so it also works when free driving in a service area)
+    const y = Math.max(0.85, p.view.h * 0.62), fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
+    camera.position.set(p.x + fx * (p.hl + 0.25), y, p.z + fz * (p.hl + 0.25));
+    camera.lookAt(p.x + fx * 30, y - 0.25, p.z + fz * 30);
   }
   return 66 + Math.min(16, p.speed * 0.2) + (p.nitroOn ? 6 : 0);
 }
@@ -1086,7 +1106,7 @@ function updateHud(p, raceT) {
   const subject = S.spec || p;
   const speed = subject ? subject.speed || 0 : 0;
   hud.set('spd', hud.hSpeed, String(Math.round(speed * 3.6)));
-  hud.set('gear', hud.hGear, p && !S.spec ? (p.isHorse ? p.view.gait : p.speed < 0.5 ? 'N' : String(p.gear)) : ''); // [horse] gait name
+  hud.set('gear', hud.hGear, p && !S.spec ? (p.isHorse ? p.view.gait : p.reversing && !p.isHorse ? 'R' : p.speed < 0.5 ? 'N' : String(p.gear)) : ''); // [horse] gait name, [free] R when reversing
   if (p && p.isHorse !== S.horseHud) {
     S.horseHud = p.isHorse; // [horse] the nitro bar is the horse's whip stamina
     hud.hNitro.parentNode.nextElementSibling.textContent = p.isHorse ? 'STAMINA · Shift = whip' : 'NITRO · Shift';
@@ -1240,4 +1260,4 @@ showMenu();
 window.__m2 = { S, net, traffic, world, camera, effects, beginRace, remotes, cockpit, police }; // [cockpit] + cockpit, [police] + police
 window.__m2.fx = fx; // [render]
 window.__m2.ambient = ambient; // [people] test hook
-Object.assign(window.__m2, { dmgfx, engFx, sound, THREE, profile }); // [damage] test hooks
+Object.assign(window.__m2, { dmgfx, engFx, sound, THREE, profile, scene, rest, fuel }); // [damage] test hooks (+ scene, rest, fuel)

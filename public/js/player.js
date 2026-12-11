@@ -8,6 +8,9 @@ import { RigidCar } from './crashsim.js'; // [damage]
 import { applyBeam, flatTexture } from './headlight.js'; // [integrate]
 import { rollWheels, steerAngle } from './wheels.js'; // [wheels]
 
+// [free] x where the player leaves / rejoins lane-mode driving at a service area (the hard shoulder edge is -16.5)
+const FREE_ENTER_X = -21.5, FREE_EXIT_X = -20.5; // past the 4.2 m deceleration lane (x -16.5..-20.7)
+
 const GEARS = { car: [0, 0.17, 0.32, 0.47, 0.62, 0.8, 1.02], bike: [0, 0.2, 0.38, 0.56, 0.76, 1.02] };
 
 // Rider sits in a pivot at chest height so it tumbles naturally when thrown
@@ -67,6 +70,8 @@ export class Player {
     this.vx = 0;
     this.accel = 0;
     this.yaw = this.lean = this.pitch = 0;
+    this.free = false; // [free] true = free driving (real steering, reverse) inside a service area
+    this.sv = 0; // [free] signed speed in free mode (negative = reversing)
     this.crashed = false;
     this.rb = null; // [damage]
     showLooks(this.view, true);
@@ -94,6 +99,11 @@ export class Player {
     // [damage] a battered car loses top speed, pick-up and tracks crooked
     const dm = this.dmg || 0, dmTop = 1 - 0.34 * Math.pow(dm, 1.3), dmAcc = 1 - 0.42 * dm;
     const top = s.top * dmTop * (nitroOn ? s.nitroTop : 1);
+    // [free] service areas: leave lane-mode once off the carriageway, come back when rejoining it pointing forward
+    const inArea = this.freeZone ? this.freeZone(this.z) : false;
+    if (!this.free && inArea && this.x < FREE_ENTER_X) this._enterFree();
+    else if (this.free && (!inArea || (this.x > FREE_EXIT_X && this.sv > 2 && Math.abs(this.yaw) < 0.3))) this._exitFree();
+    if (this.free) return this._freeUpdate(dt, inp, top, nitroOn, dmAcc);
     const v = this.speed;
     let a = 0;
     if (inp.throttle > 0) a += s.accel * dmAcc * (nitroOn ? s.nitroBoost : 1) * Math.max(0, 1 - Math.pow(v / top, 2.2)) * inp.throttle;
@@ -136,7 +146,13 @@ export class Player {
     else if (inp.throttle > 0 && a > 2) pitchT = this.isBike && nitroOn ? 0.16 : 0.015;
     this.pitch += (pitchT - this.pitch) * Math.min(1, dt * 5);
     this.braking = inp.brake > 0 && this.speed > 6;
+    this.reversing = false;
+    this._tail(dt, inp, dm);
+  }
 
+  // gearbox, rpm, pose, wheels: shared by lane mode and free mode
+  _tail(dt, inp, dm) {
+    const s = this.spec;
     const G = this.isBike ? GEARS.bike : GEARS.car;
     const f = this.speed / s.top;
     let g = 1;
@@ -145,7 +161,89 @@ export class Player {
     this.rpm = this.speed < 0.5 ? (inp.throttle ? 0.45 : 0.15) : clamp(0.25 + (0.75 * (f - G[g - 1])) / (G[g] - G[g - 1]), 0.2, 1.05);
     this.apply();
     this.view.tick?.(dt, this.speed, this); // [horse] gait animation + rider
-    rollWheels(this.view, this.speed, dt, steerAngle(inp.steer, this.speed), dm > 0.45 ? (this.dmgPull || 1) * Math.min(1, (dm - 0.45) * 2) : 0); // [wheels]
+    rollWheels(this.view, this.free ? this.sv : this.speed, dt, steerAngle(inp.steer, this.speed), dm > 0.45 ? (this.dmgPull || 1) * Math.min(1, (dm - 0.45) * 2) : 0); // [wheels]
+  }
+
+  // [free] ------------------------------------------------------------ free driving in service areas
+  _enterFree() {
+    this.free = true;
+    this.sv = this.speed;
+    this.yaw = -Math.atan2(this.vx, Math.max(this.speed, 4));
+  }
+  _exitFree() {
+    this.free = false;
+    const sp = Math.max(0, this.sv);
+    this.speed = sp * Math.cos(this.yaw);
+    this.vx = -Math.sin(this.yaw) * sp;
+    this.sv = 0;
+  }
+  // kinematic bicycle model: real heading, turning circle, reverse gear, kerbs and buildings stop you
+  _freeUpdate(dt, inp, top, nitroOn, dmAcc) {
+    const s = this.spec, dm = this.dmg || 0;
+    let v = this.sv, a = 0;
+    const REV_MAX = this.isHorse ? 2.5 : 5.5;
+    const fwd = v > 0.3 || (v >= -0.3 && inp.throttle > 0);
+    if (inp.throttle > 0) {
+      if (v < -0.3) a += s.brake * inp.throttle; // throttle while reversing = brake first
+      else a += s.accel * dmAcc * (nitroOn ? s.nitroBoost : 1) * Math.max(0, 1 - Math.pow(Math.max(0, v) / top, 2.2)) * inp.throttle;
+    }
+    if (inp.brake > 0) {
+      if (v > 0.3) a -= s.brake * inp.brake;
+      else a -= s.accel * 0.6 * inp.brake * Math.max(0, 1 - Math.pow(-v / REV_MAX, 2)); // stopped: brake = reverse
+    }
+    a -= Math.sign(v) * (0.25 + v * v * 0.00012);
+    if (!inp.throttle && !inp.brake && Math.abs(v) < 0.4) (v = 0), (a = 0);
+    v += a * dt;
+    if (fwd && v < 0 && !(inp.brake > 0)) v = 0; // coasting never turns into reversing
+    this.accel = a;
+    // steering: big lock at walking pace, little at speed (stable on the slip road)
+    const wb = this.isBike || this.isHorse ? 1.4 : Math.max(2.2, this.hl * 1.25);
+    const lock = (this.isHorse ? 0.9 : 0.62) / (1 + Math.abs(v) / 9);
+    const delta = clamp(inp.steer, -1, 1) * lock;
+    const oyaw = this.yaw, ox = this.x, oz = this.z;
+    let yaw = oyaw - (v * Math.tan(delta) / wb) * dt;
+    yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+    const dx = -Math.sin(yaw) * v * dt, dz = -Math.cos(yaw) * v * dt;
+    // stay on the pavement (kerbs / grass edges / buildings act as walls): full move, else slide along the
+    // kerb on one axis, else turn on the spot without moving, else don't move at all
+    this.scrape = 0;
+    const tries = [[yaw, dx, dz], [yaw, dx, 0], [yaw, 0, dz], [oyaw, dx, dz], [oyaw, dx, 0], [oyaw, 0, dz], [yaw, 0, 0]];
+    let ok = !this.onPave;
+    if (!ok) {
+      for (let i = 0; i < tries.length && !ok; i++) {
+        const [ty, tx, tz] = tries[i];
+        this.yaw = ty; this.x = ox + tx; this.z = oz + tz;
+        ok = this._cornersOk();
+        if (ok && i) { this.scrape = Math.sign(inp.steer) || 1; v *= 0.9; }
+      }
+    } else (this.yaw = yaw), (this.x = ox + dx), (this.z = oz + dz);
+    if (!ok) { // wedged: stay put and bounce back a little
+      this.yaw = oyaw; this.x = ox; this.z = oz;
+      this.scrape = Math.sign(inp.steer) || 1;
+      v *= -0.15;
+    }
+    this.sv = v;
+    this.speed = Math.abs(v);
+    this.vx = -Math.sin(this.yaw) * v;
+    this.reversing = v < -0.3;
+    this.rumble = 0;
+    this.onShoulder = false;
+    const leanT = this.isBike ? clamp(delta * v * 0.05, -0.5, 0.5) : this.isHorse ? clamp(delta * v * 0.02, -0.12, 0.12) : clamp(-delta * v * 0.004, -0.05, 0.05);
+    this.lean += (leanT - this.lean) * Math.min(1, dt * 8);
+    let pitchT = 0;
+    if (inp.brake > 0 && v > 3) pitchT = this.isBike ? -0.04 : -0.025;
+    else if (inp.throttle > 0 && a > 2) pitchT = 0.015;
+    this.pitch += (pitchT - this.pitch) * Math.min(1, dt * 5);
+    this.braking = (inp.brake > 0 && v > 0.3) || (inp.throttle > 0 && v < -0.3);
+    this._tail(dt, inp, dm);
+  }
+  _cornersOk() {
+    const c = Math.cos(this.yaw), sn = Math.sin(this.yaw), hw = this.hw * 0.92, hl = this.hl * 0.92;
+    for (const [lx, lz] of [[-hw, -hl], [hw, -hl], [-hw, hl], [hw, hl]]) {
+      const x = this.x + lx * c + lz * sn, z = this.z - lx * sn + lz * c;
+      if (!this.onPave(x, z)) return false;
+    }
+    return true;
   }
 
   apply() {

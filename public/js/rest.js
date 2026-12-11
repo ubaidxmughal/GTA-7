@@ -214,6 +214,106 @@ function postSign(group, tex, x, z, w, h, ry = 0) {
   return signMesh(group, tex, x, bottom + h / 2, z, w, h, ry);
 }
 
+// [signs] blue motorway service board: pictograms + name + distance (English and Urdu)
+function drawIcon(g, kind, x, y, r) {
+  g.save();
+  g.translate(x, y);
+  g.fillStyle = '#fff';
+  g.fillRect(-r, -r, 2 * r, 2 * r);
+  g.fillStyle = '#0b4f96';
+  g.strokeStyle = '#0b4f96';
+  g.lineWidth = r * 0.12;
+  const k = r / 50;
+  if (kind === 'fuel') { // pump body, window, hose and nozzle
+    g.fillRect(-30 * k, -32 * k, 34 * k, 66 * k);
+    g.fillStyle = '#fff';
+    g.fillRect(-24 * k, -26 * k, 22 * k, 16 * k);
+    g.beginPath(); g.moveTo(4 * k, -14 * k); g.lineTo(22 * k, -8 * k); g.lineTo(22 * k, 22 * k); g.lineTo(14 * k, 26 * k); g.stroke();
+  } else if (kind === 'food') { // fork and knife
+    g.fillRect(-20 * k, -34 * k, 6 * k, 68 * k);
+    for (const dx of [-30, -22, -14, -6]) g.fillRect((dx + 2) * k, -34 * k, 3 * k, 20 * k);
+    g.fillRect(-30 * k, -16 * k, 27 * k, 6 * k);
+    g.beginPath(); g.moveTo(12 * k, 34 * k); g.lineTo(12 * k, -34 * k); g.quadraticCurveTo(30 * k, -20 * k, 24 * k, 4 * k); g.lineTo(18 * k, 4 * k); g.lineTo(18 * k, 34 * k); g.fill();
+  } else if (kind === 'mosque') { // dome, crescent finial, two minarets
+    g.beginPath(); g.arc(0, 4 * k, 20 * k, Math.PI, 0); g.fill();
+    g.fillRect(-24 * k, 4 * k, 48 * k, 28 * k);
+    g.fillRect(-36 * k, -26 * k, 7 * k, 58 * k);
+    g.fillRect(29 * k, -26 * k, 7 * k, 58 * k);
+    g.fillRect(-1.5 * k, -26 * k, 3 * k, 12 * k);
+    g.beginPath(); g.arc(0, -30 * k, 5 * k, 0, Math.PI * 2); g.fill();
+  } else if (kind === 'wc') { // man and woman
+    for (const [dx, dress] of [[-16, false], [16, true]]) {
+      g.beginPath(); g.arc(dx * k, -24 * k, 7 * k, 0, Math.PI * 2); g.fill();
+      if (dress) { g.beginPath(); g.moveTo(dx * k, -14 * k); g.lineTo((dx + 13) * k, 14 * k); g.lineTo((dx - 13) * k, 14 * k); g.fill(); }
+      else g.fillRect((dx - 8) * k, -14 * k, 16 * k, 28 * k);
+      g.fillRect((dx - 6) * k, 14 * k, 5 * k, 20 * k);
+      g.fillRect((dx + 1) * k, 14 * k, 5 * k, 20 * k);
+    }
+  }
+  g.restore();
+}
+const SIGN_FONT = 'system-ui,"Segoe UI",Arial,sans-serif', URDU_FONT = "'Noto Nastaliq Urdu','Geeza Pro',serif";
+function signFrame(g, W, H, bg = '#0b4f96') {
+  g.fillStyle = bg;
+  g.fillRect(0, 0, W, H);
+  g.strokeStyle = '#fff';
+  g.lineWidth = 12;
+  g.strokeRect(16, 16, W - 32, H - 32);
+}
+function serviceBoardTex(name, ur, dist) {
+  return canvasTex(1024, 566, (g, W, H) => {
+    signFrame(g, W, H);
+    const icons = ['fuel', 'food', 'mosque', 'wc'];
+    icons.forEach((k, i) => drawIcon(g, k, W / 2 + (i - 1.5) * 150, 112, 58));
+    g.fillStyle = '#fff';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = `bold 64px ${SIGN_FONT}`;
+    g.fillText('SERVICE AREA', W / 2, 232);
+    g.font = `bold 52px ${SIGN_FONT}`;
+    g.fillText(name.toUpperCase(), W / 2, 302);
+    g.font = `normal 50px ${URDU_FONT}`;
+    g.fillText(ur || 'سروس ایریا', W / 2, 382);
+    g.font = `bold 92px ${SIGN_FONT}`;
+    g.fillText(dist, W / 2, 482);
+  });
+}
+function exitArrowTex() {
+  return canvasTex(512, 380, (g, W, H) => {
+    signFrame(g, W, H);
+    g.save();
+    g.translate(W / 2, 150);
+    g.rotate(-Math.PI / 4); // up-left: the slip road leaves to the left
+    g.fillStyle = '#fff';
+    g.fillRect(-14, -10, 28, 110);
+    g.beginPath(); g.moveTo(-50, -10); g.lineTo(50, -10); g.lineTo(0, -80); g.fill();
+    g.restore();
+    g.fillStyle = '#fff';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = `bold 56px ${SIGN_FONT}`;
+    g.fillText('SERVICE AREA', W / 2, 300);
+  });
+}
+function nextAreaTex(nx, km) {
+  return canvasTex(1024, 484, (g, W, H) => {
+    signFrame(g, W, H);
+    ['fuel', 'food', 'mosque', 'wc'].forEach((k, i) => drawIcon(g, k, 120 + i * 112, 110, 42));
+    g.fillStyle = '#fff';
+    g.textBaseline = 'middle';
+    g.textAlign = 'left';
+    g.font = `bold 50px ${SIGN_FONT}`;
+    g.fillText('NEXT SERVICE AREA', 70, 230);
+    g.font = `bold 58px ${SIGN_FONT}`;
+    g.fillText(nx.name.replace(' Service Area', '').toUpperCase(), 70, 320);
+    g.textAlign = 'right';
+    g.font = `bold 84px ${SIGN_FONT}`;
+    g.fillText(Math.round(km) + ' km', W - 70, 320);
+    g.font = `normal 44px ${URDU_FONT}`;
+    g.fillText(nx.ur || '', W - 70, 410);
+  });
+}
+
 // radial light pool (additive) for night
 let poolMat = null;
 function getPool() {
@@ -369,17 +469,22 @@ class Area {
     this._models();
   }
 
+  // [signs] real motorway sequence before every service area (distances in real km: 1 real km = 100 game m):
+  // 2 km / 1 km / 500 m blue service boards with pictograms, an exit arrow at the slip road, and after the area a
+  // "next service area" board. The exit lane opens at u = -300.
   _signs() {
     const g = this.group;
     const name = this.a.name.replace(' Service Area', '');
-    const tex = boardTex([
-      { t: 'SERVICE AREA  ' + name.toUpperCase(), size: 54 },
-      { t: this.a.ur || '', urdu: true, size: 52 },
-      { t: 'FUEL  •  FOOD  •  MASJID  •  REST', size: 40 },
-    ], '#0b5fa5', 1024, 360);
-    postSign(g, tex, -22.5, 330, 8.4, 3); // u = -330, on the verge before the lane opens
-    const tex2 = boardTex([{ t: 'EXIT  500 m', size: 74 }, { t: 'پٹرول پمپ • ریسٹ ایریا', urdu: true, size: 48 }, { t: 'PETROL  •  TOILETS  •  MASJID', size: 36 }], '#0b6b3a', 1024, 340);
-    postSign(g, tex2, -26.5, 215, 7.4, 2.6); // u = -215, beside the lane
+    const EXIT_U = -300;
+    const board = (dist) => serviceBoardTex(name, this.a.ur || '', dist);
+    postSign(g, board('2 km'), -22.5, -(EXIT_U - 200), 7.6, 4.2); // u = -500
+    postSign(g, board('1 km'), -22.5, -(EXIT_U - 100), 7.6, 4.2); // u = -400
+    postSign(g, board('500 m'), -22.5, -(EXIT_U - 50), 7.6, 4.2); // u = -350
+    // exit gore: arrow up-left over the slip road
+    postSign(g, exitArrowTex(), this.X(4.5), 90, 4.6, 3.4); // u = -90, in the grass gore between the carriageway and the slip road
+    // after the area: distance to the next one (real km along the route)
+    const i = SERVICE_AREAS_LIST.indexOf(this.a), nx = SERVICE_AREAS_LIST[i + 1];
+    if (nx) postSign(g, nextAreaTex(nx, nx.km - this.a.km), -22.5, -420, 7.6, 3.6); // u = +420, after rejoining
   }
 
   async _models() {
@@ -615,6 +720,19 @@ export class Rest {
     }
   }
 
+  // [free] true when world z lies inside a service area (lanes, slip roads, forecourt): free driving is allowed there
+  freeZone(z) {
+    return !!areaAt(z, 0);
+  }
+  // [free] is (x, z) drivable: the carriageway, or a service area's lanes / slip roads / forecourt / yard
+  onPave(x, z) {
+    const lo0 = CFG.PLAYER_MIN_X, hi0 = CFG.PLAYER_MAX_X;
+    const h = areaAt(z, 0);
+    if (!h) return x >= lo0 && x <= hi0;
+    for (const [a, b] of paved(h.u, lo0, hi0)) if (x >= a && x <= b) return true;
+    return false;
+  }
+
   // [limit] allowed x-interval for the player's centre at (x, z): null away from service areas
   limitX(x, z, hw) {
     const h = areaAt(z, 0);
@@ -637,6 +755,14 @@ export class Rest {
         if (p.x + p.hw <= s.x0 || p.x - p.hw >= s.x1 || p.z + p.hl <= s.z0 || p.z - p.hl >= s.z1) continue;
         const px = Math.min(p.x + p.hw - s.x0, s.x1 - (p.x - p.hw));
         const pz = Math.min(p.z + p.hl - s.z0, s.z1 - (p.z - p.hl));
+        if (p.free) { // [free] push out along the shallow axis and bounce the signed speed
+          if (px < pz) p.x += p.x < (s.x0 + s.x1) / 2 ? -px : px;
+          else p.z += p.z < (s.z0 + s.z1) / 2 ? -pz : pz;
+          p.sv *= -0.15;
+          p.speed = Math.abs(p.sv);
+          p.scrape = 1;
+          continue;
+        }
         if (px < pz) {
           p.x += (p.x < (s.x0 + s.x1) / 2 ? -px : px);
           p.vx = 0;

@@ -132,6 +132,59 @@ function treeRow(b, r, x0, z0, x1, z1, gap, ok) {
     else treeAcacia(b, r, x, z);
   }
 }
+// [water] shared river material: a dark silty base (the Chenab, Jhelum and Soan run green-brown with sediment), near-mirror
+// gloss so the sky reflects with Fresnel, and two scrolling layers of procedural ripple normals.
+let waterMat = null;
+function waterNormalTex() {
+  const N = 256, c = document.createElement('canvas');
+  c.width = c.height = N;
+  const g = c.getContext('2d'), img = g.createImageData(N, N);
+  // sum of a few tileable sine waves -> height; normal from its gradient
+  const waves = [];
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let k = 0; k < 9; k++) waves.push({ kx: Math.round(1 + rnd() * 7) * (rnd() < 0.5 ? -1 : 1), ky: Math.round(1 + rnd() * 9), a: 0.6 / (1 + k * 0.5), ph: rnd() * 6.28 });
+  const h = (x, y) => waves.reduce((sum, w) => sum + w.a * Math.sin(((w.kx * x + w.ky * y) / N) * Math.PI * 2 + w.ph), 0);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const dx = h(x + 1, y) - h(x - 1, y), dy = h(x, y + 1) - h(x, y - 1);
+    const nx = -dx * 0.9, ny = -dy * 0.9, nz = 1, l = Math.hypot(nx, ny, nz), o = (y * N + x) * 4;
+    img.data[o] = (nx / l * 0.5 + 0.5) * 255;
+    img.data[o + 1] = (ny / l * 0.5 + 0.5) * 255;
+    img.data[o + 2] = (nz / l * 0.5 + 0.5) * 255;
+    img.data[o + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+}
+function getWaterMat() {
+  if (waterMat) return waterMat;
+  const n1 = waterNormalTex();
+  n1.repeat.set(400, 30);
+  waterMat = bend(new THREE.MeshStandardMaterial({ color: 0x2f3a30, roughness: 0.06, metalness: 0, normalMap: n1, normalScale: new THREE.Vector2(0.35, 0.35), envMapIntensity: 1.0 }), (sh) => {
+    // a second, slower ripple layer at another scale and direction (breaks up the tiling); scrolls with time
+    sh.uniforms.uWT = WATER_T;
+    sh.fragmentShader = 'uniform float uWT;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', `
+      vec3 mapN = texture2D( normalMap, vNormalMapUv + vec2( uWT * 0.011, uWT * 0.023 ) ).xyz * 2.0 - 1.0;
+      vec3 mapN2 = texture2D( normalMap, vNormalMapUv * 0.37 + vec2( -uWT * 0.007, uWT * 0.009 ) ).xyz * 2.0 - 1.0;
+      mapN = normalize( vec3( ( mapN.xy + mapN2.xy ) * normalScale, mapN.z * mapN2.z ) );
+      normal = normalize( tbn * mapN );`);
+  }, 'water');
+  return waterMat;
+}
+export const WATER_T = { value: 0 };
+// [water] rivers run 7 m below the deck; the ground plane opens over each river span (RIVER_U: zStart, zEnd)
+const RIVER_Y = -7;
+const RIVER_N = 4;
+const RIVER_U = { value: Array.from({ length: RIVER_N }, (_, k) => {
+  const rv = RIVERS[k];
+  return rv ? new THREE.Vector2(kmToZ(rv.from) - 4, kmToZ(rv.to) + 4) : new THREE.Vector2(1e9, 1e9);
+}) };
+let bankMat = null;
+const getBankMat = () => (bankMat ||= bend(new THREE.MeshLambertMaterial({ color: 0xb7a37c }), null, 'bank'));
+
 // Keep trees off interchange bridges / embankments / slip roads, service areas, toll plazas and police posts
 // (their footprints reach into neighbouring chunks, so every chunk checks all of them).
 const CLEAR_IC = PLACES.filter((p) => p.type === 'ic').map((p) => kmToZ(p.km));
@@ -622,13 +675,14 @@ export class World {
     U.tDry = TOUCH ? U.tVerge : this._photoTex('grass_dry', TEXM.dry);
     const L = (k) => glLum(TEXM[k]);
     bend(mat, (sh) => {
-      Object.assign(sh.uniforms, U, { uTCut: this.terrain.groundCutU });
+      Object.assign(sh.uniforms, U, { uTCut: this.terrain.groundCutU, uRiv: RIVER_U });
       sh.vertexShader = '#define BEND_WORLDZ\nvarying float vWorldZ;\n' + sh.vertexShader;
-      sh.fragmentShader = 'uniform sampler2D map2, tGrass, tSoil, tVerge, tDirt, tDry;\nuniform vec3 uTCut;\nvarying float vWorldZ;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+      sh.fragmentShader = 'uniform sampler2D map2, tGrass, tSoil, tVerge, tDirt, tDry;\nuniform vec3 uTCut;\nuniform vec2 uRiv[' + RIVER_N + '];\nvarying float vWorldZ;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
         // vMapUv = metres/400 (plane snaps by 400 m, so these tilings stay continuous); wp = world metres
         vec2 wp = vec2( vMapUv.x * 400.0 - 2000.0, vWorldZ );
         float gX = abs( wp.x );
         ${GROUND_CUT_GLSL}
+        for ( int k = 0; k < ${RIVER_N}; k++ ) if ( vWorldZ < uRiv[k].x && vWorldZ > uRiv[k].y && gX > ${(ROAD_HALF + 0.5).toFixed(1)} ) discard; // [water] the river below the bridge
         float gKm = -vWorldZ / ${KM.toFixed(1)};
         float gW = smoothstep(196.0, 206.0, gKm) * (1.0 - smoothstep(338.0, 350.0, gKm));
         float mac = dot( texture2D( tDirt, wp / 1500.0 ).rgb, vec3(0.2126, 0.7152, 0.0722) ) / ${L('dirt')};
@@ -1162,17 +1216,40 @@ export class World {
     const len = zNear - zFar;
     if (len <= 0) return;
     const zc = (zNear + zFar) / 2;
-    b.add('plane', 0, -0.16, zc, 4000, 1, len, 0x3f6f80);
+    // [water] real water surface (own mesh): silty green-brown, sky reflections, moving ripples
+    const wm = new THREE.Mesh(new THREE.PlaneGeometry(4000, len, 1, 1).rotateX(-Math.PI / 2), getWaterMat());
+    wm.position.set(0, RIVER_Y, zc);
+    wm.frustumCulled = false;
+    wm.receiveShadow = true;
+    ch.group.add(wm);
+    ch.owned.push({ dispose: () => wm.geometry.dispose() });
     const zs = kmToZ(rv.from), ze = kmToZ(rv.to);
-    if (zs <= z0 && zs > z1) b.add('plane', 0, -0.21, zs + 6, 4000, 1, 16, 0xcbb894);
-    if (ze <= z0 && ze > z1) b.add('plane', 0, -0.21, ze - 6, 4000, 1, 16, 0xcbb894);
+    // sandy embankments sloping from the fields down to the water at both ends of the span
+    const bankMat = getBankMat();
+    for (const [zb, dir] of [[zs, -1], [ze, 1]]) {
+      if (zb > z0 + 30 || zb < z1 - 30) continue;
+      const bank = new THREE.Mesh(new THREE.PlaneGeometry(4000, 26, 1, 1), bankMat);
+      bank.rotation.x = -Math.PI / 2 + dir * Math.atan2(-RIVER_Y, 26);
+      bank.position.set(0, RIVER_Y / 2 - 0.2, zb + dir * 13);
+      bank.frustumCulled = false;
+      ch.group.add(bank);
+      ch.owned.push({ dispose: () => bank.geometry.dispose() });
+    }
+    // sandbars (river islands) in the low-water channel
     for (let k = 0; k < 3; k++) {
       const x = (r() < 0.5 ? -1 : 1) * (60 + r() * 600);
-      b.add('plane', x, -0.13, zc + (r() - 0.5) * len * 0.6, 40 + r() * 120, 1, 6 + r() * 14, 0xcfbf98);
+      b.add('plane', x, RIVER_Y + 0.12, zc + (r() - 0.5) * len * 0.6, 40 + r() * 120, 1, 6 + r() * 14, 0xcfbf98);
     }
+    // the bridge: parapets, a deep concrete deck slab with edge beams, and piers with caps standing in the water
     for (const s of [-1, 1]) {
       b.add('box', s * (RAIL_X + 0.3), 0.6, zc, 0.45, 1.2, len, C.concrete);
-      b.add('box', s * (ROAD_HALF + 0.3), -0.6, zc, 0.8, 1.2, len, C.concreteDark);
+      b.add('box', s * (ROAD_HALF + 0.3), -0.75, zc, 0.6, 1.5, len, C.concrete);
+    }
+    b.add('box', 0, -1.15, zc, 2 * ROAD_HALF + 0.6, 2.1, len, C.concreteDark); // deck girders
+    const pierH = -RIVER_Y - 2.2 + 1.5;
+    for (let z = zNear - 18; z > zFar + 10; z -= 36) {
+      for (const x of [-11.5, -4.5, 4.5, 11.5]) b.add('cyl6', x, RIVER_Y + pierH / 2 - 1.5, z, 1.5, pierH, 1.5, C.concrete);
+      b.add('box', 0, -2.55, z, 2 * ROAD_HALF - 2, 0.9, 2.2, C.concreteDark); // pier cap
     }
     for (let z = zNear - 15; z > zFar; z -= 40) for (const s of [-1, 1]) this._lamp(b, lb, ch, s * (RAIL_X + 0.5), z);
     for (let k = 0; k < 3; k++) {
@@ -1210,7 +1287,8 @@ export class World {
       b.add = (t, x, y, z, ...rest) => add(t, x, y + lift(x, z), z, ...rest);
     }
     { const add2 = b.add.bind(b); b.add = (t, x, y, z, ...rest) => (restBlocked(x, z, 0) ? undefined : add2(t, x, y, z, ...rest)); } // [rest] nothing on the service-area pavement
-    b.veg = { hedge: veg.hedge, tree: (kind, x, z, s, paint) => treeClear(x, z) && veg.tree(kind, x, z, s, paint, lift(x, z)) };
+    const inRiverSpan = (z) => RIVERS.some((rv) => -z / KM > rv.from - 0.12 && -z / KM < rv.to + 0.12); // [water] no trees in the river
+    b.veg = { hedge: veg.hedge, tree: (kind, x, z, s, paint, dy) => !inRiverSpan(z) && treeClear(x, z) && veg.tree(kind, x, z, s, paint, (dy || 0) + lift(x, z)) };
     for (let z = z0 - 1 - r() * 1.5; z > z1; z -= 1.6 + r() * 0.7) {
       if (inRiver(z)) continue;
       const hx = (r() - 0.5) * 0.3, hs = 0.85 + r() * 0.3; // drawn even when skipped: the rest of the layout stays put
@@ -1502,6 +1580,7 @@ export class World {
 
   update(cam, force = false) {
     const camZ = cam.position.z;
+    WATER_T.value = (performance.now() / 1000) % 3600; // [water] ripple clock
     for (const m of this.strips) m.position.z = Math.round(camZ / 36) * 36 - 500;
     this.barriers?.update(camZ); // [wheels] openings, terminals, km posts near the camera
     this.ground.position.z = Math.round(camZ / 400) * 400;

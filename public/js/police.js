@@ -147,7 +147,9 @@ async function createPerson({ kind = 'police_officer', clip = 'stand_idle' } = {
     a.reset().play();
     if (cur) a.crossFadeFrom(cur, 0.25, false);
     cur = a;
+    root.clip = name;
   };
+  root.mixer = mixer; // [cine] stride speed (timeScale) for the brisk walk
   root.play(clip);
   mixer.update(Math.random() * 2);
   root.update = (dt) => mixer.update(dt);

@@ -348,6 +348,7 @@ function togglePause() {
 initInput((code) => {
   sound.init();
   if (code === 'KeyC') S.camMode = nextCamMode(S.camMode); // [cockpit]
+  if (code === 'KeyB') { mirror.on = !mirror.on; localStorage.setItem('m2-mirror', mirror.on ? '1' : '0'); hud.popup(mirror.on ? 'Mirror on' : 'Mirror off'); } // [mirror]
   else if (code === 'KeyM') toggleMute();
   else if (code === 'KeyF') toggleFull();
   else if (code === 'Escape') togglePause();
@@ -547,6 +548,53 @@ function frame(now) {
   fx.render(rdt, renderer.toneMappingExposure); // [render] replaces renderer.render(scene, camera)
   world.skyU.uInvAces.value = 0; // [render] the cockpit mirror pass renders the sky the old (direct) way
   cockpit.render(renderer, scene, camera); // [cockpit] own vehicle + interior pass
+  rearMirror(); // [mirror]
+}
+
+// [mirror] rear-view mirror strip at the top of the screen in the outside views (B toggles it; the cockpit view has
+// its own real mirrors). A second, small render of the scene from just above the car's roof looking back, flipped
+// left-right like a real mirror.
+const mirror = { on: localStorage.getItem('m2-mirror') !== '0', cam: new THREE.PerspectiveCamera(32, 3.4, 0.5, 320), el: null, rt: null, q: null, qc: null, n: 0 };
+function rearMirror() {
+  const p = S.player;
+  const show = mirror.on && p && !p.crashed && !S.spec && S.camMode !== CAM_COCKPIT && !police.pull && !document.body.classList.contains('cine-on') && !rest.open && !!S.race;
+  if (!mirror.el) {
+    mirror.el = document.createElement('div');
+    mirror.el.id = 'rear-mirror';
+    mirror.el.style.cssText = 'position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:5;pointer-events:none;border:5px solid #15171a;top:36px;border-radius:16px;box-shadow:0 4px 16px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.15);display:none';
+    document.body.appendChild(mirror.el);
+    mirror.rt = new THREE.WebGLRenderTarget(640, 188, { samples: 0 });
+    // flipped left-right like a real mirror (UVs reversed; no negative scale, so no culling surprises)
+    const g = new THREE.PlaneGeometry(2, 2), uv = g.attributes.uv;
+    for (let k = 0; k < uv.count; k++) uv.setX(k, 1 - uv.getX(k));
+    mirror.q = new THREE.Scene();
+    mirror.q.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: mirror.rt.texture, depthTest: false, depthWrite: false, toneMapped: false })));
+    mirror.qc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  }
+  mirror.el.style.display = show ? 'block' : 'none';
+  if (!show) return;
+  const W = innerWidth, w = Math.round(Math.min(520, W * 0.34)), h = Math.round(w / 3.4), x = Math.round((W - w) / 2) + 5, y = 41;
+  mirror.el.style.width = w + 'px';
+  mirror.el.style.height = h + 'px';
+  if (mirror.n++ % 2 === 0) { // the world behind, every other frame
+    const c = mirror.cam, fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw), hgt = (p.view.h || 1.4) + 0.25;
+    c.position.set(p.x, hgt, p.z);
+    c.lookAt(p.x - fx * 40, hgt - 1.4, p.z - fz * 40);
+    renderer.setRenderTarget(mirror.rt);
+    renderer.clear();
+    renderer.render(scene, c);
+  }
+  const cv = renderer.domElement.height / renderer.getPixelRatio();
+  renderer.setRenderTarget(null);
+  renderer.setScissorTest(true);
+  renderer.setScissor(x, cv - y - h - 5, w, h);
+  renderer.setViewport(x, cv - y - h - 5, w, h);
+  const ac = renderer.autoClear;
+  renderer.autoClear = false;
+  renderer.render(mirror.q, mirror.qc);
+  renderer.autoClear = ac;
+  renderer.setScissorTest(false);
+  renderer.setViewport(0, 0, W, cv);
 }
 
 function updateRace(dt, rdt, scale) {

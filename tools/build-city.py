@@ -82,7 +82,7 @@ print(f'DHA 6/7/8: {round(dha.area * KX * KZ / 1e6, 1)} km2, origin {lat0:.5f}, 
 
 class Pass2(osmium.SimpleHandler):
     def __init__(s):
-        super().__init__(); s.roads = []; s.areas = []; s.obld = []; s.pois = []
+        super().__init__(); s.roads = []; s.areas = []; s.obld = []; s.pois = []; s.rbs = []; s.signals = []
     def way(s, w):
         t = w.tags
         hw = t.get('highway')
@@ -90,6 +90,8 @@ class Pass2(osmium.SimpleHandler):
         try: pts = [(n.lon, n.lat) for n in w.nodes]
         except Exception: return
         if len(pts) < 2: return
+        if t.get('junction') in ('roundabout', 'circular') and Z.contains(Point(pts[0])):
+            s.rbs.append(flat(pts))  # the ring (closed or a piece of one); the island is built from it
         ln = LineString(pts)
         if not Z.intersects(ln): return
         ln = ln.intersection(zone)
@@ -130,19 +132,34 @@ class Pass2(osmium.SimpleHandler):
             s.pois.append({'n': n, 'k': k, 'x': xz(g.centroid.x, g.centroid.y)[0], 'z': xz(g.centroid.x, g.centroid.y)[1]})
     def node(s, n):
         t = n.tags
+        if t.get('highway') == 'traffic_signals':
+            p = Point(n.location.lon, n.location.lat)
+            if Z.contains(p): s.signals.append(list(xz(p.x, p.y)))
         if not t.get('name') or not any(k in t for k in POI_KEYS): return
         p = Point(n.location.lon, n.location.lat)
         if not Z.contains(p): return
         k = t.get('amenity') or t.get('shop') or t.get('leisure') or t.get('tourism') or 'place'
+        if t.get('cuisine') and k == 'place': k = 'restaurant'
         x, z = xz(p.x, p.y)
         s.pois.append({'n': t['name'], 'k': k, 'x': x, 'z': z})
 
 
 p2 = Pass2(); p2.apply_file(PBF, locations=True)
-print(f'OSM: {len(p2.roads)} road pieces, {len(p2.areas)} areas, {len(p2.obld)} mapped buildings, {len(p2.pois)} named places')
+print(f'OSM: {len(p2.roads)} road pieces, {len(p2.areas)} areas, {len(p2.obld)} mapped buildings, {len(p2.pois)} named places, {len(p2.rbs)} roundabout ways, {len(p2.signals)} signals')
 
-# commercial zones (for taller blocks)
-comm = unary_union([Polygon([(a['p'][i] / 10, a['p'][i + 1] / 10) for i in range(0, len(a['p']), 2)]) for a in p2.areas if a['k'] == 'commercial'] or [Polygon()])
+# commercial zones (for taller blocks): mapped commercial land + the plaza frontage of DHA's commercial streets
+# (Broadway Commercial in Phase 8 is 4-6 storey plazas along Broadway; OSM does not map it as commercial land)
+from shapely.geometry import MultiLineString
+COMMERCIAL_STREETS = {'Broadway'}
+ph8 = by_name.get('Phase 8')
+fronts = []
+for r in p2.roads:
+    if r.get('n') in COMMERCIAL_STREETS:
+        ln = LineString([(r['p'][i] / 10, r['p'][i + 1] / 10) for i in range(0, len(r['p']), 2)])
+        fronts.append(ln.buffer(45))
+ph8_local = Polygon([(xz(x, y)[0] / 10, xz(x, y)[1] / 10) for x, y in max(getattr(ph8, 'geoms', [ph8]), key=lambda q: q.area).exterior.coords]) if ph8 else None
+front = unary_union(fronts).intersection(ph8_local) if fronts and ph8_local is not None else Polygon()
+comm = unary_union([Polygon([(a['p'][i] / 10, a['p'][i + 1] / 10) for i in range(0, len(a['p']), 2)]) for a in p2.areas if a['k'] == 'commercial'] + [front])
 CP = prep(comm.buffer(15)) if not comm.is_empty else None
 
 def height(area_m2, typ, x, z, seed):
@@ -182,7 +199,8 @@ for line in gzip.open(MS, 'rt'):
     a = poly.area * KX * KZ
     if a < 12: continue
     x, z = (v / 10 for v in xz(c.x, c.y))
-    blds.append({'p': flat(poly.simplify(0.000003).exterior.coords[:-1]), 'h': round(height(a, 'yes', x, z, ms_n), 1), 't': 0})
+    inC = CP is not None and CP.contains(Point(x, z))
+    blds.append({'p': flat(poly.simplify(0.000003).exterior.coords[:-1]), 'h': round(height(a, 'commercial' if inC and a > 120 else 'yes', x, z, ms_n), 1), 't': 1 if inC and a > 120 else 0})
 print(f'Microsoft footprints: {ms_n} in the area, {ms_dup} already mapped in OSM -> {len(blds)} buildings in all')
 
 phases = [{'name': n, 'p': flat(max(getattr(g, 'geoms', [g]), key=lambda q: q.area).simplify(0.00001).exterior.coords[:-1])} for n, g in by_name.items()]
@@ -191,12 +209,21 @@ for p in p2.pois:
     key = (p['n'], p['x'] // 200, p['z'] // 200)
     if key in seen: continue
     seen.add(key); pois.append(p)
+# places OpenStreetMap does not have yet (offices, new restaurants...): public/assets/city/places.json
+import os
+EXTRA = os.path.join(os.path.dirname(OUT), 'places.json')
+if os.path.exists(EXTRA):
+    for e in json.load(open(EXTRA)):
+        x, z = xz(e['lon'], e['lat'])
+        pois.append({'n': e['name'], 'k': e.get('kind', 'office'), 'x': x, 'z': z, **({'a': 1} if e.get('approximate') else {})})
+    print(f'+ {len(json.load(open(EXTRA)))} places from {EXTRA}')
 minx, minz, maxx, maxz = zone.bounds
 b0, b1 = xz(minx, maxz), xz(maxx, miny := minz)
 out = {
     'origin': {'lat': round(lat0, 6), 'lon': round(lon0, 6)}, 'unit': 0.1,
     'bounds': [b0[0], b0[1], b1[0], b1[1]],
     'phases': phases, 'roads': p2.roads, 'buildings': blds, 'areas': p2.areas, 'pois': pois,
+    'roundabouts': p2.rbs, 'signals': p2.signals,
     'attribution': 'Map data (c) OpenStreetMap contributors, ODbL 1.0. Building footprints (c) Microsoft (Global ML Building Footprints), ODbL 1.0.',
 }
 import os

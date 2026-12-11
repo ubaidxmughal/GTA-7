@@ -15,6 +15,7 @@ import * as People from '../people.js';
 import * as Tune from '../tuning.js';
 import { setPlate } from '../plates.js';
 import { CityWorld } from './cityworld.js';
+import { buildGraph, Signals, roundabouts, landmarks, Traffic } from './citylife.js';
 
 const $ = (id) => document.getElementById(id);
 const TOUCH = matchMedia('(pointer: coarse)').matches;
@@ -54,7 +55,7 @@ if (PLAYER_VEHICLES[profile.vehicle].kind === 'horse') profile.vehicle = 'coroll
 const sound = new Sound();
 const S = { camMode: 0, inp: null, camYaw: 0 };
 window.__m2 = { S, camera, scene, THREE }; // cockpit.js reads S through this
-let player = null, city = null, cockpit = null;
+let player = null, city = null, cockpit = null, graph = null, signals = null, marks = [], traffic = null;
 
 (async () => {
   status('Loading cars…');
@@ -68,6 +69,12 @@ let player = null, city = null, cockpit = null;
   await new Promise((r) => setTimeout(r, 30));
   city = new CityWorld(scene, world, data, { touch: TOUCH });
   city.setNight(world.night ?? (weather === 'night' ? 1 : 0));
+  status('Junctions, signals, landmarks and traffic…');
+  await new Promise((r) => setTimeout(r, 20));
+  graph = buildGraph(city);
+  city.roundaboutCentres = roundabouts(scene, city, data.roundabouts || []);
+  signals = new Signals(scene, graph, city, data.signals || []);
+  marks = landmarks(scene, city);
   // the car
   player = new Player(scene, profile.vehicle, profile.color, Tune.tuneOf(profile));
   Tune.applyLooks?.(player.view, profile.vehicle, Tune.tuneOf(profile), profile.color);
@@ -79,8 +86,9 @@ let player = null, city = null, cockpit = null;
   const club = city.pois.find((p) => /sports (club|complex)/i.test(p.n)) || { x: 0, z: 0 };
   const sp = city.spawnNear(club.x, club.z);
   spawn(sp);
+  traffic = new Traffic(scene, graph, signals, { max: TOUCH ? 22 : 46 });
   cockpit = new Cockpit(scene, renderer, world);
-  Object.assign(window.__m2, { city, player, cockpit, world, fx });
+  Object.assign(window.__m2, { city, player, cockpit, world, fx, graph, signals, marks, traffic });
   drawMapBase();
   $('city-load').remove();
   $('city-hud').classList.remove('hidden');
@@ -173,6 +181,7 @@ function drawMapBase() {
     g.stroke();
   }
 }
+const ICON = { restaurant: '#ff4d4d', fast_food: '#ff4d4d', cafe: '#ff9f43', dessert: '#ff9fd0', mall: '#f5c542', supermarket: '#f5c542', office: '#4da3ff', university: '#4cd964', college: '#4cd964', school: '#4cd964', hospital: '#ffffff', place_of_worship: '#2ecc71', fuel: '#ffd400' };
 function drawMap() {
   if (!base) return;
   const W = mapCv.width, p = player, zoom = 2.2; // map px per base px
@@ -186,6 +195,16 @@ function drawMap() {
   mapG.scale(zoom, zoom);
   mapG.translate(-(p.x - baseX0) * baseScale, -(p.z - baseZ0) * baseScale);
   mapG.drawImage(base, 0, 0);
+  for (const m of marks) {
+    const c = ICON[m.k];
+    if (!c) continue;
+    mapG.fillStyle = c;
+    mapG.beginPath();
+    mapG.arc((m.sx - baseX0) * baseScale, (m.sz - baseZ0) * baseScale, 3.2 / zoom * 2, 0, Math.PI * 2);
+    mapG.fill();
+  }
+  mapG.fillStyle = '#fff';
+  for (const c of traffic?.cars || []) mapG.fillRect((c.x - baseX0) * baseScale - 0.6, (c.z - baseZ0) * baseScale - 0.6, 1.2, 1.2);
   mapG.restore();
   mapG.fillStyle = '#ff3b30';
   mapG.beginPath();
@@ -202,7 +221,9 @@ function hud(dt) {
   $('h-gear').textContent = p.reversing ? 'R' : p.speed < 0.5 ? 'N' : String(p.gear);
   if ((whereT -= dt) <= 0) {
     whereT = 0.5;
-    $('cw-road').textContent = city.roadNameAt(p.x, p.z) || 'DHA Lahore';
+    let near = null, nd = 70;
+    for (const m of marks) { const d = Math.hypot(m.sx - p.x, m.sz - p.z); if (d < nd) (nd = d), (near = m); }
+    $('cw-road').textContent = near ? near.n : city.roadNameAt(p.x, p.z) || 'DHA Lahore';
     $('cw-phase').textContent = 'DHA ' + city.phaseAt(p.x, p.z);
   }
   drawMap();
@@ -224,6 +245,17 @@ function frame(now) {
   if (player && city) {
     const inp = (S.inp = readInput(rdt));
     player.update(rdt, inp, 0);
+    signals.update(rdt);
+    traffic.update(rdt, player);
+    const hitCar = traffic.hit(player); // bump: both stop, the player bounces back a little
+    if (hitCar) {
+      if (Math.abs(player.sv) > 3) sound.crash?.(Math.min(1, Math.abs(player.sv) / 20));
+      player.x -= -Math.sin(player.yaw) * Math.sign(player.sv) * 0.4;
+      player.z -= -Math.cos(player.yaw) * Math.sign(player.sv) * 0.4;
+      player.sv *= -0.25;
+      player.speed = Math.abs(player.sv);
+      hitCar.v = 0;
+    }
     updateCamera(rdt);
     hud(rdt);
     const kind = player.spec.model === 'bike70' ? 'bike70' : player.spec.model === 'bike1000' ? 'bike1000' : 'car';

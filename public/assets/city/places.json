@@ -1,0 +1,298 @@
+[
+ {
+  "name": "Techanzy Limited",
+  "kind": "office",
+  "approximate": true,
+  "note": "110-BWA, 8 Broadway Commercial, DHA Phase 8 (exact plot not public; drop the real Google Maps pin here)",
+  "lat": 31.487931,
+  "lon": 74.443657
+ },
+ {
+  "name": "DHA Business Hub · Innovista",
+  "kind": "office",
+  "approximate": true,
+  "note": "Block D, Commercial Broadway, DHA Phase 8 (exact plot not public)",
+  "lat": 31.488436,
+  "lon": 74.443427
+ },
+ {
+  "name": "Spice Bazaar",
+  "kind": "restaurant",
+  "approximate": true,
+  "note": "Plot 58, Main Boulevard (Shabbir Sharif Road), Phase 6; placed by plot number",
+  "lat": 31.469322,
+  "lon": 74.437225
+ },
+ {
+  "name": "Mocca",
+  "kind": "cafe",
+  "approximate": true,
+  "note": "Plot 82, Main Boulevard (Shabbir Sharif Road), Phase 6; placed by plot number",
+  "lat": 31.470652,
+  "lon": 74.439036
+ },
+ {
+  "name": "Tim Hortons",
+  "kind": "cafe",
+  "approximate": true,
+  "note": "Plot 145, Main Boulevard (Shabbir Sharif Road), Phase 6; placed by plot number",
+  "lat": 31.477908,
+  "lon": 74.448189
+ },
+ {
+  "name": "Nando's",
+  "kind": "restaurant",
+  "approximate": true,
+  "note": "Plot 157, Main Boulevard (Shabbir Sharif Road), Phase 6; placed by plot number",
+  "lat": 31.479759,
+  "lon": 74.450688
+ },
+ {
+  "name": "Hardee's",
+  "kind": "fast_food",
+  "approximate": true,
+  "note": "Plot 70, Main Boulevard (Shabbir Sharif Road), Phase 6; placed by plot number",
+  "lat": 31.469731,
+  "lon": 74.437815
+ },
+ {
+  "name": "Broadway Pizza",
+  "kind": "fast_food",
+  "approximate": true,
+  "note": "Plot 15, Main Boulevard (Shabbir Sharif Road), Phase 6; placed by plot number",
+  "lat": 31.503198,
+  "lon": 74.472439
+ },
+ {
+  "name": "Chashni",
+  "kind": "dessert",
+  "approximate": true,
+  "note": "Plot 36, Main Boulevard (Shabbir Sharif Road), Phase 6; placed by plot number",
+  "lat": 31.497372,
+  "lon": 74.469966
+ },
+ {
+  "name": "Zero Degree",
+  "kind": "fast_food",
+  "approximate": true,
+  "note": "Plot 129, Main Boulevard (Shabbir Sharif Road), Phase 6; placed by plot number",
+  "lat": 31.476063,
+  "lon": 74.445672
+ },
+ {
+  "name": "Subway",
+  "kind": "fast_food",
+  "approximate": true,
+  "note": "Plot 255, Main Boulevard (Shabbir Sharif Road), Phase 6; placed by plot number",
+  "lat": 31.488362,
+  "lon": 74.462155
+ },
+ {
+  "name": "KFC",
+  "kind": "fast_food",
+  "approximate": true,
+  "note": "Plot 240, Main Boulevard (Shabbir Sharif Road), Phase 6; placed by plot number",
+  "lat": 31.492063,
+  "lon": 74.467367
+ },
+ {
+  "name": "Johnny & Jugnu",
+  "kind": "fast_food",
+  "approximate": true,
+  "note": "Civic Commercial Area (CCA), Sector C, Phase 6",
+  "lat": 31.497173,
+  "lon": 74.470509
+ },
+ {
+  "name": "Pizza Hut",
+  "kind": "fast_food",
+  "approximate": true,
+  "note": "Civic Commercial Area (CCA), Sector C, Phase 6",
+  "lat": 31.46644,
+  "lon": 74.434349
+ },
+ {
+  "name": "Domino's",
+  "kind": "fast_food",
+  "approximate": true,
+  "note": "Civic Commercial Area (CCA), Sector C, Phase 6",
+  "lat": 31.467895,
+  "lon": 74.436212
+ },
+ {
+  "name": "Texas Chicken",
+  "kind": "fast_food",
+  "approximate": true,
+  "note": "Civic Commercial Area (CCA), Sector C, Phase 6",
+  "lat": 31.468929,
+  "lon": 74.437597
+ },
+ {
+  "name": "Eto Burgers",
+  "kind": "fast_food",
+  "approximate": true,
+  "note": "Civic Commercial Area (CCA), Sector C, Phase 6",
+  "lat": 31.469587,
+  "lon": 74.438486
+ },
+ {
+  "name": "PF Chang's",
+  "kind": "restaurant",
+  "approximate": true,
+  "note": "Raya Fairways Commercial, Sector M, Phase 6 (near the Avenue 1 / Avenue 8 junction)",
+  "lat": 31.475428,
+  "lon": 74.469389
+ },
+ {
+  "name": "Eggspectation",
+  "kind": "cafe",
+  "approximate": true,
+  "note": "Raya Fairways Commercial, Sector M, Phase 6 (near the Avenue 1 / Avenue 8 junction)",
+  "lat": 31.475007,
+  "lon": 74.469585
+ },
+ {
+  "name": "Arcadian Cafe",
+  "kind": "cafe",
+  "approximate": true,
+  "note": "Raya Fairways Commercial, Sector M, Phase 6 (near the Avenue 1 / Avenue 8 junction)",
+  "lat": 31.47446,
+  "lon": 74.46943
+ },
+ {
+  "name": "Gloria Jean's",
+  "kind": "cafe",
+  "approximate": true,
+  "note": "Raya Fairways Commercial, Sector M, Phase 6 (near the Avenue 1 / Avenue 8 junction)",
+  "lat": 31.474799,
+  "lon": 74.468741
+ },
+ {
+  "name": "Costa Coffee",
+  "kind": "cafe",
+  "approximate": true,
+  "note": "Raya Fairways Commercial, Sector M, Phase 6 (near the Avenue 1 / Avenue 8 junction)",
+  "lat": 31.474582,
+  "lon": 74.468278
+ },
+ {
+  "name": "Coffee Bean & Tea Leaf",
+  "kind": "cafe",
+  "approximate": true,
+  "note": "Raya Fairways Commercial, Sector M, Phase 6 (near the Avenue 1 / Avenue 8 junction)",
+  "lat": 31.474648,
+  "lon": 74.467627
+ },
+ {
+  "name": "Haute Dolci",
+  "kind": "dessert",
+  "approximate": true,
+  "note": "Raya Fairways Commercial, Sector M, Phase 6 (near the Avenue 1 / Avenue 8 junction)",
+  "lat": 31.475276,
+  "lon": 74.467936
+ },
+ {
+  "name": "Olive Trail",
+  "kind": "restaurant",
+  "approximate": true,
+  "note": "Raya Fairways Commercial, Sector M, Phase 6 (near the Avenue 1 / Avenue 8 junction)",
+  "lat": 31.475644,
+  "lon": 74.467629
+ },
+ {
+  "name": "Zaajh",
+  "kind": "restaurant",
+  "approximate": true,
+  "note": "Raya Fairways Commercial, Sector M, Phase 6 (near the Avenue 1 / Avenue 8 junction)",
+  "lat": 31.476208,
+  "lon": 74.467627
+ },
+ {
+  "name": "FOUR",
+  "kind": "fast_food",
+  "approximate": true,
+  "note": "Raya Fairways Commercial, Sector M, Phase 6 (near the Avenue 1 / Avenue 8 junction)",
+  "lat": 31.47602,
+  "lon": 74.468391
+ },
+ {
+  "name": "Yi Fang",
+  "kind": "restaurant",
+  "approximate": true,
+  "note": "Raya Fairways Commercial, Sector M, Phase 6 (near the Avenue 1 / Avenue 8 junction)",
+  "lat": 31.476326,
+  "lon": 74.468779
+ },
+ {
+  "name": "Baranh",
+  "kind": "restaurant",
+  "approximate": true,
+  "note": "Raya Fairways Commercial, Sector M, Phase 6 (near the Avenue 1 / Avenue 8 junction)",
+  "lat": 31.476396,
+  "lon": 74.46943
+ },
+ {
+  "name": "Pink Pistachio",
+  "kind": "restaurant",
+  "approximate": true,
+  "note": "Raya Fairways Commercial, Sector M, Phase 6 (near the Avenue 1 / Avenue 8 junction)",
+  "lat": 31.475722,
+  "lon": 74.469305
+ },
+ {
+  "name": "Dolmen Mall DHA",
+  "kind": "mall",
+  "approximate": false,
+  "note": "Plot 158, Sector A, Phase 6 (OSM coordinates)",
+  "lat": 31.4669,
+  "lon": 74.43584
+ },
+ {
+  "name": "McDonald's (Dolmen Mall)",
+  "kind": "fast_food",
+  "approximate": true,
+  "note": "Food court, Dolmen Mall",
+  "lat": 31.46708,
+  "lon": 74.43606
+ },
+ {
+  "name": "China Town",
+  "kind": "restaurant",
+  "approximate": true,
+  "note": "Dolmen Mall",
+  "lat": 31.46672,
+  "lon": 74.43562
+ },
+ {
+  "name": "Carrefour",
+  "kind": "supermarket",
+  "approximate": false,
+  "note": "Avenue 10, Phase 7 (OSM coordinates)",
+  "lat": 31.4771,
+  "lon": 74.4886
+ },
+ {
+  "name": "Drip Petite",
+  "kind": "cafe",
+  "approximate": true,
+  "note": "Carrefour parking, Phase 7",
+  "lat": 31.47735,
+  "lon": 74.48905
+ },
+ {
+  "name": "Chutney Chowk",
+  "kind": "restaurant",
+  "approximate": true,
+  "note": "90/5 Commercial Broadway, Phase 8",
+  "lat": 31.488531,
+  "lon": 74.443957
+ },
+ {
+  "name": "18 Grams",
+  "kind": "cafe",
+  "approximate": true,
+  "note": "103-D Service Road, Commercial Broadway, Phase 8",
+  "lat": 31.487431,
+  "lon": 74.443457
+ }
+]

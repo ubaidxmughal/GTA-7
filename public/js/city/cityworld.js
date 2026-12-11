@@ -362,6 +362,7 @@ export class CityWorld {
   drivable(x, z) {
     const B = this.bounds;
     if (x < B.x0 - 900 || x > B.x1 + 900 || z < B.z0 - 900 || z > B.z1 + 900) return false;
+    for (const c of this.roundaboutCentres || []) if (Math.hypot(x - c[0], z - c[1]) < c[2]) return false; // roundabout islands
     const l = this.cells.get(Math.floor(x / this.cell) * 100003 + Math.floor(z / this.cell));
     if (!l) return true;
     for (const o of l) {
